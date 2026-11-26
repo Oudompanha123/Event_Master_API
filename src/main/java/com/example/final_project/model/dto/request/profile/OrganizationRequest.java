@@ -18,7 +18,6 @@ public class OrganizationRequest {
     @NotNull
     @NotBlank
     private String address;
-    @NotNull
-    @NotBlank
+    // Optional: null/blank keeps the organization's current logo.
     private String logo;
 }

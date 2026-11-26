@@ -4,6 +4,8 @@ package com.example.final_project.service.Impl;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.mail.MailException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -13,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class EmailingServiceImpl {
@@ -21,6 +24,19 @@ public class EmailingServiceImpl {
 
     @Value("${spring.mail.username}")
     private String fromMail;
+
+    // Local-dev escape hatch: when SMTP is unreachable, log instead of failing the request.
+    @Value("${app.mail.fail-open:false}")
+    private boolean failOpen;
+
+    private void send(MimeMessage message, String to, String logDetail) throws MessagingException {
+        try {
+            mailSender.send(message);
+        } catch (MailException e) {
+            if (!failOpen) throw e;
+            log.warn("Mail to {} NOT sent ({}). app.mail.fail-open=true, continuing. {}", to, e.getMessage(), logDetail);
+        }
+    }
 
     @Async
     public void sendMail(String email, String otp) throws MessagingException {
@@ -35,7 +51,7 @@ public class EmailingServiceImpl {
         mimeMessageHelper.addInline("logo", image);
         mimeMessageHelper.setFrom(fromMail);
         mimeMessageHelper.setTo(email);
-        mailSender.send(mimeMessage);
+        send(mimeMessage, email, "OTP = " + otp);
     }
 
     @Async
@@ -50,6 +66,6 @@ public class EmailingServiceImpl {
         mimeMessageHelper.addInline("logo", image);
         mimeMessageHelper.setFrom(fromMail);
         mimeMessageHelper.setTo(email);
-        mailSender.send(mimeMessage);
+        send(mimeMessage, email, "(approval notice)");
     }
 }

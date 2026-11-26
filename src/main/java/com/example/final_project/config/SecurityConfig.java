@@ -33,7 +33,7 @@ public class SecurityConfig{
                 .cors(withDefaults()).csrf(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(request -> request
                         .requestMatchers(
-                                "/api/auth/**",
+                                "/api/auth/**", "/error",
                                 "/v3/api-docs/**", "/api/attendees/create",
                                 "/swagger-ui/**",
                                 "/swagger-ui.html",

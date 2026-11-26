@@ -39,7 +39,7 @@ public interface ProfileRepository {
     Organization findProfileOrganization(Integer orgId);
 
     @Select("""
-        UPDATE organization SET org_name = #{org.orgName}, address = #{org.address}, logo = #{org.logo} WHERE org_id = #{orgId} RETURNING *;
+        UPDATE organization SET org_name = #{org.orgName}, address = #{org.address}, logo = COALESCE(NULLIF(#{org.logo}, ''), logo) WHERE org_id = #{orgId} RETURNING *;
     """)
     @ResultMap("organizationMapper")
     Organization updateProfileOrganization(Integer orgId, @Param("org") OrganizationRequest organizationRequest);
