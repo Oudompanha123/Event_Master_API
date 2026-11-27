@@ -57,7 +57,7 @@ public class SecurityConfig{
                         // event controller
                         .requestMatchers(HttpMethod.GET, "/api/events").hasAnyRole("ADMIN", "SUB_ADMIN", "USER")
                         .requestMatchers(HttpMethod.GET, "/api/events/{eventId}").hasAnyRole("ADMIN", "SUB_ADMIN", "USER")
-                        .requestMatchers(HttpMethod.POST, "/api/events").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/events").hasAnyRole("ADMIN", "SUB_ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/events/search").hasAnyRole("ADMIN", "SUB_ADMIN", "USER")
                         .requestMatchers(HttpMethod.DELETE, "/api/events/{eventId}").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/events/{eventId}").hasAnyRole("ADMIN", "SUB_ADMIN")
