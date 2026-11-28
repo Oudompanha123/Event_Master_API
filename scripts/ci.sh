@@ -89,16 +89,16 @@ if [ "$SCHEMA" = 1 ]; then
     local log="$LOG_DIR/schema.log"
     java -jar "$jar" --server.port=0 \
       --spring.jpa.hibernate.ddl-auto=validate --spring.jpa.show-sql=false \
-      --logging.level.root=WARN --logging.level.com.example.final_project=INFO \
+      --logging.level.root=WARN --logging.level.com.example.eventmaster=INFO \
       > "$log" 2>&1 &
     local pid=$! t0=$(date +%s)
     while kill -0 "$pid" 2>/dev/null; do
-      grep -qE "Started FinalProjectApplication|APPLICATION FAILED" "$log" && break
+      grep -qE "Started EventMasterApplication|APPLICATION FAILED" "$log" && break
       [ $(( $(date +%s) - t0 )) -ge 120 ] && { echo "timed out after 120s"; break; }
       sleep 1
     done
     kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
-    grep -q "Started FinalProjectApplication" "$log" && return 0
+    grep -q "Started EventMasterApplication" "$log" && return 0
     grep -E "Schema-validation|missing (table|column)|wrong column type|APPLICATION FAILED|Caused by|Description:" -A2 "$log" | head -12
     return 1
   }
