@@ -11,8 +11,11 @@ import org.testcontainers.containers.PostgreSQLContainer;
  *
  * <p>The repositories use PostgreSQL-only SQL ({@code jsonb}, {@code ILIKE},
  * {@code RETURNING}), so the tests run against an actual PostgreSQL started by
- * Testcontainers rather than an in-memory stand-in. The schema is created from
- * {@code script/scheme.sql} by {@code application-test.yml}.
+ * Testcontainers rather than an in-memory stand-in. The container creates the schema from
+ * {@code script/scheme.sql} (plus {@code db/test-schema-extra.sql}) once, when it starts.
+ * Spring must not run the schema itself: every test class with a different context
+ * ({@code @SpringBootTest}, {@code @DataJpaTest}, ...) would run it again on the same database
+ * and fail with "relation already exists".
  *
  * <p>Slice tests such as {@code @DataJpaTest} can't extend this class (it is a
  * {@code @SpringBootTest}); they share the same container through
@@ -29,7 +32,8 @@ public abstract class PostgresTestBase {
      * container would be stopped after each test class, which would leave
      * Spring's cached application context pointing at a dead database.
      */
-    public static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    public static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
+            .withInitScripts("script/scheme.sql", "db/test-schema-extra.sql");
 
     static {
         POSTGRES.start();

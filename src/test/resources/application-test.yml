@@ -9,6 +9,6 @@ JWT_SECRET: "dGVzdC1vbmx5LXNpZ25pbmcta2V5LW5vdC11c2VkLWluLXByb2R1Y3Rpb24tMDE="
 spring:
   sql:
     init:
-      # Create the schema in the throwaway container before the tests run.
-      mode: always
-      schema-locations: "classpath:script/scheme.sql,classpath:db/test-schema-extra.sql"
+      # The Testcontainers database creates the schema once when it starts (see PostgresTestBase).
+      # Running it here would run it again for every Spring test context and fail.
+      mode: never
