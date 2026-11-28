@@ -20,6 +20,7 @@ import com.example.final_project.util.Token;
 import lombok.AllArgsConstructor;
 import org.modelmapper.ModelMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.Objects;
 
@@ -97,11 +98,15 @@ public class MaterialServiceImpl implements MaterialService {
         return modelMapper.map(materialRepository.createMaterial(materialRequest), MaterialResponse.class);
     }
 
+    // All rows are saved together: if one row fails, none of them are saved.
     @Override
+    @Transactional
     public void createMultipleMaterials(List<MaterialRequestForMultiCreate> materialRequestForMultiCreateList) {
         MaterialRequestForCreating materialRequestForCreating;
         for(MaterialRequestForMultiCreate materialRequestForMultiCreate : materialRequestForMultiCreateList){
             materialRequestForCreating = modelMapper.map(materialRequestForMultiCreate, MaterialRequestForCreating.class);
+            // ModelMapper does not copy the JSON supporters object reliably, so copy it directly
+            materialRequestForCreating.setSupporters(materialRequestForMultiCreate.getSupporters());
             createMaterial(materialRequestForCreating);
         }
     }

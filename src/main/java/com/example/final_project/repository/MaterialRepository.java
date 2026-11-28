@@ -16,14 +16,14 @@ import java.util.List;
 public interface MaterialRepository {
 
     @Select("""
-        SELECT material_id, material_name, qty, unit, assign_date, due_date,
+        SELECT material.material_id, material.material_name, material.qty, material.unit, material.assign_date, material.due_date,
                coalesce(member.member_name, member_history.member_name) AS handlerName,
                coalesce(member.member_id, member_history.member_id) AS handlerId,
                coalesce(member.picture, member_history.picture) AS picture,
-               supporters, status, remark
+               material.supporters, material.status, material.remark
         FROM (material LEFT JOIN member ON material.handler_id = member.member_id)
             LEFT JOIN member_history ON material.handler_id = member_history.member_id
-        WHERE event_id = #{eventId} ORDER BY due_date ;
+        WHERE material.event_id = #{eventId} ORDER BY material.due_date ;
     """)
     @Results(id = "materialMapper", value = {
             @Result(property = "materialId", column = "material_id"),
@@ -56,14 +56,14 @@ public interface MaterialRepository {
     Integer getMaterialByIds(MultipleDelete materialIds);
 
     @Select("""
-        SELECT material_id, material_name, qty, unit, assign_date, due_date,
+        SELECT material.material_id, material.material_name, material.qty, material.unit, material.assign_date, material.due_date,
                coalesce(member.member_name, member_history.member_name) AS handlerName,
                coalesce(member.member_id, member_history.member_id) AS handlerId,
                coalesce(member.picture, member_history.picture) AS picture,
-               supporters, status, remark
+               material.supporters, material.status, material.remark
         FROM (material LEFT JOIN member ON material.handler_id = member.member_id)
             LEFT JOIN member_history ON material.handler_id = member_history.member_id
-        WHERE material_id = #{materialId};
+        WHERE material.material_id = #{materialId};
     """)
     @ResultMap("materialMapper")
     Material getMaterialById(Integer materialId);
@@ -79,23 +79,24 @@ public interface MaterialRepository {
     List<Integer> getAllEventIdInMaterialTable();
 
     @Select("""
-        SELECT material_id, material_name, qty, unit, assign_date, due_date,
+        SELECT material.material_id, material.material_name, material.qty, material.unit, material.assign_date, material.due_date,
                coalesce(member.member_name, member_history.member_name) AS handlerName,
                coalesce(member.member_id, member_history.member_id) AS handlerId,
                coalesce(member.picture, member_history.picture) AS picture,
-               supporters, status, remark
+               material.supporters, material.status, material.remark
         FROM (material LEFT JOIN member ON material.handler_id = member.member_id)
             LEFT JOIN member_history ON material.handler_id = member_history.member_id
-        WHERE event_id = #{eventId} AND (material_name ILIKE CONCAT(#{materialName}, '%') OR material_name ILIKE CONCAT('% ', #{materialName})
+        WHERE material.event_id = #{eventId} AND (material_name ILIKE CONCAT(#{materialName}, '%') OR material_name ILIKE CONCAT('% ', #{materialName})
         OR material_name ILIKE CONCAT('% ', #{materialName}, ' %'));
     """)
     @ResultMap("materialMapper")
     List<Material> searchMaterialByName(String materialName, Integer eventId);
 
     @Select("""
-        INSERT INTO material
-        VALUES (default, #{material.materialName}, #{material.qty}, #{material.unit}, 'No Remark',
-         #{material.status}, default, #{material.dueDate}, #{material.handlerId},
+        INSERT INTO material (material_name, qty, to_get, unit, remark, status, due_date,
+                              handler_id, supporters, event_id)
+        VALUES (#{material.materialName}, #{material.qty}, #{material.qty}, #{material.unit}, 'No Remark',
+         #{material.status}, #{material.dueDate}, #{material.handlerId},
         #{material.supporters, typeHandler = com.example.final_project.config.JsonbTypeHandler} :: JSONB, #{material.eventId})
         RETURNING *
     """)
