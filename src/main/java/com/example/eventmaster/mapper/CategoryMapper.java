@@ -2,6 +2,7 @@ package com.example.eventmaster.mapper;
 
 import com.example.eventmaster.dto.response.Category;
 import com.example.eventmaster.entity.CategoryEntity;
+import com.example.eventmaster.repository.projection.CategoryRow;
 import com.example.eventmaster.repository.projection.CategoryWithCreatorView;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
@@ -37,5 +38,15 @@ public final class CategoryMapper {
     /** List view: createBy holds the creator's name. */
     public static Category toCategory(CategoryWithCreatorView v) {
         return new Category(v.getCategoryId(), v.getCategoryName(), toDate(v.getCreatedAt()), v.getCreatedBy());
+    }
+
+    /** Same mapping as {@link #toModel(CategoryEntity)}, for an INSERT/UPDATE ... RETURNING row. */
+    public static Category toModel(CategoryRow r) {
+        if (r == null) return null;
+        return new Category(
+                r.getCategoryId(),
+                r.getCategoryName(),
+                toDate(r.getCreatedAt()),
+                r.getCreatedBy() == null ? null : String.valueOf(r.getCreatedBy()));
     }
 }

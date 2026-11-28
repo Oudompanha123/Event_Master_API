@@ -1,6 +1,7 @@
 package com.example.eventmaster.repository;
 
 import com.example.eventmaster.mapper.AssetMapper;
+import com.example.eventmaster.repository.projection.AssetRow;
 
 import com.example.eventmaster.entity.AssetEntity;
 import com.example.eventmaster.dto.response.Asset;
@@ -40,17 +41,19 @@ public interface AssetRepository extends JpaRepository<AssetEntity, Integer> {
     @Transactional
     @Query(nativeQuery = true, value = """
         INSERT INTO asset (asset_name, qty, unit, org_id)
-        VALUES (:assetName, :qty, :unit, :orgId) RETURNING *
+        VALUES (:assetName, :qty, :unit, :orgId)
+        RETURNING asset_id AS "assetId", asset_name AS "assetName", qty, unit, created_at AS "createdAt"
         """)
-    AssetEntity insertRow(@Param("assetName") String assetName, @Param("qty") float qty,
+    AssetRow insertRow(@Param("assetName") String assetName, @Param("qty") float qty,
                           @Param("unit") String unit, @Param("orgId") Integer orgId);
 
     @Transactional
     @Query(nativeQuery = true, value = """
         UPDATE asset SET asset_name = :assetName, unit = :unit, qty = :qty, update_at = current_timestamp
-        WHERE asset_id = :id AND org_id = :orgId RETURNING *
+        WHERE asset_id = :id AND org_id = :orgId
+        RETURNING asset_id AS "assetId", asset_name AS "assetName", qty, unit, created_at AS "createdAt"
         """)
-    AssetEntity updateRow(@Param("id") Integer id, @Param("assetName") String assetName,
+    AssetRow updateRow(@Param("id") Integer id, @Param("assetName") String assetName,
                           @Param("qty") float qty, @Param("unit") String unit, @Param("orgId") Integer orgId);
 
     @Modifying

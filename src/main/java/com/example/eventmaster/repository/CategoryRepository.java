@@ -1,6 +1,7 @@
 package com.example.eventmaster.repository;
 
 import com.example.eventmaster.mapper.CategoryMapper;
+import com.example.eventmaster.repository.projection.CategoryRow;
 
 import com.example.eventmaster.repository.projection.CategoryWithCreatorView;
 
@@ -39,9 +40,10 @@ public interface CategoryRepository extends JpaRepository<CategoryEntity, Intege
     @Transactional
     @Query(nativeQuery = true, value = """
         INSERT INTO category (cate_name, org_id, created_by)
-        VALUES (:categoryName, :orgId, :memberId) RETURNING *
+        VALUES (:categoryName, :orgId, :memberId)
+        RETURNING cate_id AS "categoryId", cate_name AS "categoryName", created_at AS "createdAt", created_by AS "createdBy"
         """)
-    CategoryEntity insertRow(@Param("categoryName") String categoryName, @Param("orgId") Integer orgId,
+    CategoryRow insertRow(@Param("categoryName") String categoryName, @Param("orgId") Integer orgId,
                              @Param("memberId") Integer memberId);
 
     @Query(nativeQuery = true, value = "SELECT cate_name FROM category WHERE org_id = :orgId")
@@ -62,9 +64,10 @@ public interface CategoryRepository extends JpaRepository<CategoryEntity, Intege
     @Transactional
     @Query(nativeQuery = true, value = """
         UPDATE category SET cate_name = :categoryName, update_at = current_timestamp
-        WHERE cate_id = :categoryId RETURNING *
+        WHERE cate_id = :categoryId
+        RETURNING cate_id AS "categoryId", cate_name AS "categoryName", created_at AS "createdAt", created_by AS "createdBy"
         """)
-    CategoryEntity updateRow(@Param("categoryId") Integer categoryId, @Param("categoryName") String categoryName);
+    CategoryRow updateRow(@Param("categoryId") Integer categoryId, @Param("categoryName") String categoryName);
 
     Optional<CategoryEntity> findFirstByCategoryNameAndOrgId(String categoryName, Integer orgId);
 
