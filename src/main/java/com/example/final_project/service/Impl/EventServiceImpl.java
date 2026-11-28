@@ -14,6 +14,7 @@ import com.example.final_project.util.Token;
 import com.example.final_project.util.Validation;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -130,7 +131,9 @@ public class EventServiceImpl implements EventService {
         return eventRepository.getSearchAllEvent(eventName, categoryId, status, startDateTime, endDateTime, orgId, offset, limit);
     }
 
+    // clear + set must happen together
     @Override
+    @Transactional
     public Event modifyRegistrationForm(Integer eventId, FormRequest formRequest) {
         // check event id in database or not
         Event event = eventRepository.getEventById(Token.getOrgIdByToken(), eventId);

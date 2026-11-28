@@ -89,6 +89,8 @@ public class LandingPageServiceImpl implements LandingPageService {
     @Override
     public List<PopularEventResponse> getAllPopularEvent() {
         Integer maxAttendee = landingPageRepository.getMaximumAttendeeInEvents();
+        if (maxAttendee == null)
+            return List.of();
         // calculate to find 60% of maxAttendee
         Double attendees = Math.ceil(maxAttendee * 0.6);
         return landingPageRepository.getAllPopularEvent(attendees);

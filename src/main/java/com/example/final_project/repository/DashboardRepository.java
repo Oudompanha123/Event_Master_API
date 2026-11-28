@@ -1,40 +1,45 @@
 package com.example.final_project.repository;
 
+import com.example.final_project.entity.EventEntity;
 import com.example.final_project.model.CategoryEventCount;
-import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Result;
-import org.apache.ibatis.annotations.Select;
-
 import java.util.List;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.Repository;
+import org.springframework.data.repository.query.Param;
 
-@Mapper
-public interface DashboardRepository {
+/** Read-only counts for the overview page; spans several tables, so it only uses native queries. */
+public interface DashboardRepository extends Repository<EventEntity, Integer> {
 
-    @Select("""
-        SELECT COUNT(*) FROM event WHERE org_id = #{orgId};
-    """)
-    Integer getEventCount(Integer orgId);
+    interface CategoryEventCountView {
+        String getCateName();
+        Integer getCount();
+    }
 
-    @Select("""
-        SELECT COUNT(*) FROM event WHERE org_id = #{orgId} AND is_post = true;
-    """)
-    Integer getPublishEventCount(Integer orgId);
+    @Query(nativeQuery = true, value = "SELECT COUNT(*)::int FROM event WHERE org_id = :orgId")
+    Integer getEventCount(@Param("orgId") Integer orgId);
 
-    @Select("""
-        SELECT COUNT(*) FROM attendee INNER JOIN event ON event.event_id = attendee.event_id                                                                   
-        WHERE event.org_id = #{orgId};
-    """)
-    Integer getAttendeeCount(Integer orgId);
+    @Query(nativeQuery = true, value = "SELECT COUNT(*)::int FROM event WHERE org_id = :orgId AND is_post = true")
+    Integer getPublishEventCount(@Param("orgId") Integer orgId);
 
-    @Select("""
-        SELECT COUNT(*) FROM member WHERE org_id = #{orgId} AND is_approve = true;
-    """)
-    Integer getMemberCount(Integer orgId);
+    @Query(nativeQuery = true, value = """
+        SELECT COUNT(*)::int FROM attendee INNER JOIN event ON event.event_id = attendee.event_id
+        WHERE event.org_id = :orgId
+        """)
+    Integer getAttendeeCount(@Param("orgId") Integer orgId);
 
-    @Select("""
-        SELECT cate_name, COUNT(*) FROM category INNER JOIN event ON category.cate_id = event.cate_id
-        WHERE category.org_id = #{orgId} AND event.org_id = #{orgId}  GROUP BY category.cate_id;
-    """)
-    @Result(property = "cateName", column = "cate_name")
-    List<CategoryEventCount> getCategoryEventCountList(Integer orgId);
+    @Query(nativeQuery = true, value = "SELECT COUNT(*)::int FROM member WHERE org_id = :orgId AND is_approve = true")
+    Integer getMemberCount(@Param("orgId") Integer orgId);
+
+    @Query(nativeQuery = true, value = """
+        SELECT cate_name AS "cateName", COUNT(*)::int AS count
+        FROM category INNER JOIN event ON category.cate_id = event.cate_id
+        WHERE category.org_id = :orgId AND event.org_id = :orgId GROUP BY category.cate_id
+        """)
+    List<CategoryEventCountView> findCategoryEventCounts(@Param("orgId") Integer orgId);
+
+    default List<CategoryEventCount> getCategoryEventCountList(Integer orgId) {
+        return findCategoryEventCounts(orgId).stream()
+                .map(v -> new CategoryEventCount(v.getCateName(), v.getCount()))
+                .toList();
+    }
 }

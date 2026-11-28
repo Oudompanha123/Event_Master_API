@@ -12,7 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Checks that the Spring context wires up (security, JWT, mail, Thymeleaf,
- * MyBatis) against an in-memory H2 database, with no Docker involved.
+ * JPA) against an in-memory H2 database, with no Docker involved.
  *
  * <p>This is deliberately limited to startup: the mappers use {@code ::jsonb},
  * {@code data->>'...'}, {@code ILIKE} and {@code RETURNING *}, none of which H2
@@ -28,7 +28,7 @@ class ContextLoadsWithoutDockerTest {
 
     @Test
     void contextLoads() {
-        // Naming beans that only exist once security, JWT and the MyBatis mappers
+        // Naming beans that only exist once security, JWT and the JPA repositories
         // have all wired up states what this test checks, instead of leaving it
         // implicit in "no exception was thrown".
         assertThat(context.getBean(JwtService.class)).isNotNull();

@@ -3,6 +3,7 @@ package com.example.final_project.service.Impl;
 import com.example.final_project.exception.BadRequestException;
 import com.example.final_project.exception.NotFoundException;
 import com.example.final_project.jwt.JwtService;
+import com.example.final_project.entity.OtpEntity;
 import com.example.final_project.model.Member;
 import com.example.final_project.model.Organization;
 import com.example.final_project.model.constant.Roles;
@@ -12,7 +13,10 @@ import com.example.final_project.model.dto.request.authentication.UserRequest;
 import com.example.final_project.model.dto.response.authentication.AuthResponse;
 import com.example.final_project.model.dto.response.authentication.RegisterResponse;
 import com.example.final_project.model.dto.response.member.MemberResponse;
+import com.example.final_project.repository.MemberHistoryRepository;
 import com.example.final_project.repository.MemberRepository;
+import com.example.final_project.repository.OrganizationRepository;
+import com.example.final_project.repository.OtpRepository;
 import com.example.final_project.service.MemberService;
 import com.example.final_project.util.OtpUtil;
 import com.example.final_project.util.RandomGenerator;
@@ -29,6 +33,7 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -39,6 +44,9 @@ import java.util.List;
 @Service
 public class MemberServiceImpl implements MemberService {
     private final MemberRepository memberRepository;
+    private final OrganizationRepository organizationRepository;
+    private final OtpRepository otpRepository;
+    private final MemberHistoryRepository memberHistoryRepository;
     private final EmailingServiceImpl emailingService;
     private final BCryptPasswordEncoder bCryptPasswordEncoder;
     private final ModelMapper modelMapper;
@@ -50,6 +58,7 @@ public class MemberServiceImpl implements MemberService {
     }
 
     @Override
+    @Transactional
     public RegisterResponse adminRegister(AdminRequest adminRequest) throws RuntimeException {
         // check email not duplicate
         List<String> emailList = memberRepository.getAllEmails();
@@ -69,7 +78,7 @@ public class MemberServiceImpl implements MemberService {
 
         // insert data into organization table
         String orgCode = RandomGenerator.generateRandomString();
-        Integer orgId = memberRepository.createOrganization(orgCode);
+        Integer orgId = organizationRepository.createOrganization(orgCode);
 
         // insert data into member table
         adminRequest.setPassword(bCryptPasswordEncoder.encode(adminRequest.getPassword()));
@@ -82,7 +91,7 @@ public class MemberServiceImpl implements MemberService {
         // insert data into otp table
         LocalDateTime expirationDate = LocalDateTime.now().plusSeconds(60 * 2);
         LocalDateTime issuedAt = LocalDateTime.now();
-        memberRepository.createOTP(otp, issuedAt, expirationDate, member.getMemberId());
+        otpRepository.createOTP(otp, issuedAt, expirationDate, member.getMemberId());
 
         // send mail
         try {
@@ -95,6 +104,7 @@ public class MemberServiceImpl implements MemberService {
     }
 
     @Override
+    @Transactional
     public RegisterResponse userRegister(UserRequest userRequest) {
         // check email not duplicate
         List<String> emailList = memberRepository.getAllEmails();
@@ -109,7 +119,7 @@ public class MemberServiceImpl implements MemberService {
             throw new BadRequestException("Password and Confirm password do not matched");
 
         // get org_id by org_code
-        Integer orgId = memberRepository.getOrgIdByOrgCode(userRequest.getOrgCode());
+        Integer orgId = organizationRepository.getOrgIdByOrgCode(userRequest.getOrgCode());
         if (orgId == null){
             throw new NotFoundException("Organization code is not found");
         }
@@ -125,7 +135,7 @@ public class MemberServiceImpl implements MemberService {
         // insert data into otp table
         LocalDateTime issuedAt = LocalDateTime.now();
         LocalDateTime expirationDate = LocalDateTime.now().plusSeconds(60 * 2);
-        memberRepository.createOTP(otp, issuedAt, expirationDate, member.getMemberId());
+        otpRepository.createOTP(otp, issuedAt, expirationDate, member.getMemberId());
 
         // send mail
         try {
@@ -139,7 +149,7 @@ public class MemberServiceImpl implements MemberService {
 
     @Override
     public String forgetPassword(String otp, String email, ForgetPasswordRequest forgetPasswordRequest) {
-        if(memberRepository.isOtpExist(otp) == null) {
+        if(otpRepository.findFirstByOtpCode(otp).isEmpty()) {
             throw new NotFoundException("OTP code is not found");
         }else {
             // check email have or not
@@ -149,11 +159,11 @@ public class MemberServiceImpl implements MemberService {
             }
 
             // check member's OTP or not
-            if(memberRepository.memberOtp(otp, member.getMemberId()) == null)
+            if(otpRepository.findFirstByOtpCodeAndMemberIdOrderByIssuedAtDesc(otp, member.getMemberId()).isEmpty())
                 throw new BadRequestException("This OTP code is not match with your email");
 
             // check verify otp code or not
-            boolean isVerify = memberRepository.isVerifiedOTP(member.getMemberId());
+            boolean isVerify = otpRepository.isVerifiedOTP(member.getMemberId());
             if(!isVerify)
                 throw new BadRequestException("OTP code is not verified");
 
@@ -171,42 +181,41 @@ public class MemberServiceImpl implements MemberService {
     }
 
     @Override
+    @Transactional
     public String verifyOTP(String otp, String email) {
         // check otp code exist in table otp
-        Integer otpId = memberRepository.isOtpExist(otp);
-        if(otpId == null)
+        if(otpRepository.findFirstByOtpCode(otp).isEmpty())
             throw new NotFoundException("Wrong OTP code");
-        else{
-            // check otp is member opt or not
-            Member member = memberRepository.findByEmail(email);
-            if(member == null)
-                throw new NotFoundException("Email does not exist");
-            Integer memberId = memberRepository.getMemberIdByOtpId(otpId);
-            if(!member.getMemberId().equals(memberId))
-                throw new NotFoundException(("Wrong OTP code"));
-            // check expired OTP (2 minutes long)
-            // Both operands are anchored to the timeline before subtracting. A
-            // LocalDateTime carries no zone, so Duration.between on two of them
-            // measures clock-face difference rather than elapsed time - it would
-            // read an hour short or long across a DST change, letting an expired
-            // OTP verify or rejecting a fresh one.
-            Instant otpIssuedAt = memberRepository.issuedAt(otp)
-                    .atZone(ZoneId.systemDefault())
-                    .toInstant();
-            if(Duration.between(otpIssuedAt, Instant.now()).getSeconds() < (60 * 2)){
-                memberRepository.updateOtpStatus(otpId);
-                if(member.getRole().equals(Roles.ROLE_ADMIN)) {
-                    // change is approve to true for admin
-                    memberRepository.updateIsApprovedToTrue(member.getMemberId());
-                }
-                return "Your account is verify successful";
+        // check otp is member opt or not
+        Member member = memberRepository.findByEmail(email);
+        if(member == null)
+            throw new NotFoundException("Email does not exist");
+        OtpEntity memberOtp = otpRepository
+                .findFirstByOtpCodeAndMemberIdOrderByIssuedAtDesc(otp, member.getMemberId())
+                .orElseThrow(() -> new NotFoundException("Wrong OTP code"));
+        // check expired OTP (2 minutes long)
+        // Both operands are anchored to the timeline before subtracting. A
+        // LocalDateTime carries no zone, so Duration.between on two of them
+        // measures clock-face difference rather than elapsed time - it would
+        // read an hour short or long across a DST change, letting an expired
+        // OTP verify or rejecting a fresh one.
+        Instant otpIssuedAt = memberOtp.getIssuedAt()
+                .atZone(ZoneId.systemDefault())
+                .toInstant();
+        if(Duration.between(otpIssuedAt, Instant.now()).getSeconds() < (60 * 2)){
+            otpRepository.markVerified(memberOtp.getOtpId());
+            if(member.getRole().equals(Roles.ROLE_ADMIN)) {
+                // change is approve to true for admin
+                memberRepository.updateIsApprovedToTrue(member.getMemberId());
             }
-            else
-                throw new BadRequestException("OTP code is expired");
+            return "Your account is verify successful";
         }
+        else
+            throw new BadRequestException("OTP code is expired");
     }
 
     @Override
+    @Transactional
     public String resendOTP(String email) {
         Member member = memberRepository.findByEmail(email);
         if(member == null)
@@ -217,12 +226,12 @@ public class MemberServiceImpl implements MemberService {
             emailingService.sendMail(email, otp);
 
             // delete member's old otp
-            memberRepository.deleteOldOtp(member.getMemberId());
+            otpRepository.deleteByMemberIdQuery(member.getMemberId());
 
             // insert new record to OTP table
             LocalDateTime issuedAt = LocalDateTime.now();
             LocalDateTime expirationDate = LocalDateTime.now().plusSeconds(60 * 2);
-            memberRepository.createOTP(otp, issuedAt, expirationDate, member.getMemberId());
+            otpRepository.createOTP(otp, issuedAt, expirationDate, member.getMemberId());
         } catch (MessagingException e) {
             throw new RuntimeException("Unable to send OTP code.");
         }
@@ -264,7 +273,7 @@ public class MemberServiceImpl implements MemberService {
         // Handle non-admin roles
         }else if (member.getRole().equals(Roles.ROLE_USER) || member.getRole().equals(Roles.ROLE_SUB_ADMIN)) {
             if (!member.isApprove()) {
-                if (!memberRepository.isVerifiedOTP(member.getMemberId())) {
+                if (!otpRepository.isVerifiedOTP(member.getMemberId())) {
                     throw new BadRequestException("This account is not verified yet");
                 } else {
                     throw new BadRequestException("This account is not approved yet");
@@ -292,6 +301,7 @@ public class MemberServiceImpl implements MemberService {
     }
 
     @Override
+    @Transactional
     public void deleteMemberById(Integer memberId) {
         // check member is existed or not
         Member member = memberRepository.getMemberByMemberId(memberId, Token.getOrgIdByToken());
@@ -304,7 +314,7 @@ public class MemberServiceImpl implements MemberService {
             if(memberRepository.getCreatedByInCategory(memberId) != null)
                 throw new BadRequestException("Cannot delete this member because this member has create category");
 
-            memberRepository.insertToHistory(member);
+            memberHistoryRepository.insertToHistory(member);
             memberRepository.deleteMemberById(memberId);
         }
 
@@ -341,8 +351,9 @@ public class MemberServiceImpl implements MemberService {
 
     @Override
     public Organization getOrganizationByCode(String orgCode) {
-        if(memberRepository.getOrganizationByCode(orgCode) == null)
+        Organization organization = organizationRepository.getOrganizationByCode(orgCode);
+        if(organization == null)
             throw new NotFoundException("Organization not found");
-        return memberRepository.getOrganizationByCode(orgCode);
+        return organization;
     }
 }

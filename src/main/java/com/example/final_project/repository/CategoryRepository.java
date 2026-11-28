@@ -1,75 +1,122 @@
 package com.example.final_project.repository;
 
+import com.example.final_project.entity.CategoryEntity;
 import com.example.final_project.model.Category;
-import org.apache.ibatis.annotations.*;
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
+import java.util.Date;
 import java.util.List;
+import java.util.Optional;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
-@Mapper
-public interface CategoryRepository {
-    @Select("""
-        SELECT cate_id, cate_name, created_at, member.member_name as created_by FROM category INNER JOIN member ON
-            category.created_by = member.member_id  WHERE category.org_id = #{orgId} ORDER BY update_at DESC LIMIT #{limit} OFFSET #{offset};
-    """)
-    @Results(id = "categoryMapper", value = {
-            @Result(property = "categoryId", column = "cate_id"),
-            @Result(property = "categoryName", column = "cate_name"),
-            @Result(property = "createAt", column = "created_at"),
-            @Result(property = "createBy", column = "created_by")
-    })
-    List<Category> getAllCategories(Integer orgId, Integer offset, Integer limit);
+public interface CategoryRepository extends JpaRepository<CategoryEntity, Integer> {
 
-    @Select("""
-        SELECT count(*) FROM category INNER JOIN member ON
-        category.created_by = member.member_id  WHERE category.org_id = #{orgId};
-    """)
-    Integer getAllCategoryRecords(Integer orgId);
+    /** Category row with the creator's name (list view). */
+    interface CategoryWithCreatorView {
+        Integer getCategoryId();
+        String getCategoryName();
+        Object getCreatedAt(); // Timestamp or LocalDateTime, depending on the JDBC/Hibernate mapping
+        String getCreatedBy();
+    }
 
-    @Select("""
+    // ---- queries ----
+
+    // inner join: categories whose creator no longer exists in member are left out, as before
+    @Query(nativeQuery = true, value = """
+        SELECT cate_id AS "categoryId", cate_name AS "categoryName", created_at AS "createdAt",
+               member.member_name AS "createdBy"
+        FROM category INNER JOIN member ON category.created_by = member.member_id
+        WHERE category.org_id = :orgId ORDER BY update_at DESC LIMIT :limit OFFSET :offset
+        """)
+    List<CategoryWithCreatorView> findPageWithCreator(@Param("orgId") Integer orgId,
+                                                      @Param("offset") Integer offset,
+                                                      @Param("limit") Integer limit);
+
+    @Query(nativeQuery = true, value = """
+        SELECT COUNT(*)::int FROM category INNER JOIN member ON category.created_by = member.member_id
+        WHERE category.org_id = :orgId
+        """)
+    Integer getAllCategoryRecords(@Param("orgId") Integer orgId);
+
+    // insert/update go through SQL so created_at/update_at keep using the database clock and defaults
+    @Transactional
+    @Query(nativeQuery = true, value = """
         INSERT INTO category (cate_name, org_id, created_by)
-        VALUES (#{categoryName}, #{orgIdByToken}, #{memberIdByToken})
-        RETURNING *
-    """)
-    @ResultMap("categoryMapper")
-    Category createCategory(String categoryName, Integer orgIdByToken, Integer memberIdByToken);
+        VALUES (:categoryName, :orgId, :memberId) RETURNING *
+        """)
+    CategoryEntity insertRow(@Param("categoryName") String categoryName, @Param("orgId") Integer orgId,
+                             @Param("memberId") Integer memberId);
 
-    @Select("""
-        SELECT cate_name FROM category WHERE org_id = #{orgId}
-    """)
-    List<String> getAllCategoryName(Integer orgId);
+    @Query(nativeQuery = true, value = "SELECT cate_name FROM category WHERE org_id = :orgId")
+    List<String> getAllCategoryName(@Param("orgId") Integer orgId);
 
-    @Select("""
-        SELECT count(*) FROM event
-        WHERE org_id = #{orgId} AND cate_id = #{categoryId};
-    """)
-    Integer countCategoryUseInEvent(Integer orgId, Integer categoryId);
+    @Query(nativeQuery = true, value = """
+        SELECT COUNT(*)::int FROM event WHERE org_id = :orgId AND cate_id = :categoryId
+        """)
+    Integer countCategoryUseInEvent(@Param("orgId") Integer orgId, @Param("categoryId") Integer categoryId);
 
-    @Select("""
-        DELETE FROM category WHERE cate_id = #{categoryId};
-    """)
-    void deleteCategory(Integer categoryId);
+    @Modifying
+    @Transactional
+    @Query(nativeQuery = true, value = "DELETE FROM category WHERE cate_id = :categoryId")
+    void deleteCategory(@Param("categoryId") Integer categoryId);
 
-    @Select("""
-        SELECT * FROM category WHERE cate_id = #{cateId} AND org_id = #{orgId};
-    """)
-    @ResultMap("categoryMapper")
-    Category getCategoryById(@Param("cateId") Integer cateId, @Param("orgId") Integer orgId);
+    Optional<CategoryEntity> findByCategoryIdAndOrgId(Integer categoryId, Integer orgId);
 
-    @Select("""
-        UPDATE category SET cate_name = #{categoryName}, update_at = current_timestamp WHERE cate_id = #{categoryId} RETURNING *;
-    """)
-    @ResultMap("categoryMapper")
-    Category updateCategoryById(Integer categoryId, String categoryName);
+    @Transactional
+    @Query(nativeQuery = true, value = """
+        UPDATE category SET cate_name = :categoryName, update_at = current_timestamp
+        WHERE cate_id = :categoryId RETURNING *
+        """)
+    CategoryEntity updateRow(@Param("categoryId") Integer categoryId, @Param("categoryName") String categoryName);
 
-    @Select("""
-        SELECT cate_id, cate_name, created_at, created_by
-            FROM category WHERE cate_name = #{cateName} AND org_id = #{orgId};
-    """)
-    @ResultMap("categoryMapper")
-    Category getCategoryByName(String cateName, Integer orgId);
+    Optional<CategoryEntity> findFirstByCategoryNameAndOrgId(String categoryName, Integer orgId);
 
-    @Select("""
-        SELECT * FROM category WHERE cate_id = #{cateId};
-    """)
-    @ResultMap("categoryMapper")
-    Category getCategoryByCatId(@Param("cateId") Integer cateId);
+    // ---- methods the services call, returning the API model ----
+
+    default List<Category> getAllCategories(Integer orgId, Integer offset, Integer limit) {
+        return findPageWithCreator(orgId, offset, limit).stream()
+                .map(v -> new Category(v.getCategoryId(), v.getCategoryName(), toDate(v.getCreatedAt()), v.getCreatedBy()))
+                .toList();
+    }
+
+    default Category createCategory(String categoryName, Integer orgIdByToken, Integer memberIdByToken) {
+        return toModel(insertRow(categoryName, orgIdByToken, memberIdByToken));
+    }
+
+    default Category getCategoryById(Integer cateId, Integer orgId) {
+        return findByCategoryIdAndOrgId(cateId, orgId).map(CategoryRepository::toModel).orElse(null);
+    }
+
+    default Category updateCategoryById(Integer categoryId, String categoryName) {
+        return toModel(updateRow(categoryId, categoryName));
+    }
+
+    default Category getCategoryByName(String cateName, Integer orgId) {
+        return findFirstByCategoryNameAndOrgId(cateName, orgId).map(CategoryRepository::toModel).orElse(null);
+    }
+
+    /**
+     * Entity → API model. Outside the list view the old mapper put the raw created_by
+     * column (the creator's member id) into createBy, so that is kept here.
+     */
+    private static Category toModel(CategoryEntity e) {
+        if (e == null) return null;
+        return new Category(
+                e.getCategoryId(),
+                e.getCategoryName(),
+                toDate(e.getCreatedAt()),
+                e.getCreatedBy() == null ? null : String.valueOf(e.getCreatedBy()));
+    }
+
+    private static Date toDate(Object value) {
+        if (value == null) return null;
+        if (value instanceof Timestamp ts) return new Date(ts.getTime());
+        if (value instanceof LocalDateTime ldt) return new Date(Timestamp.valueOf(ldt).getTime());
+        if (value instanceof Date d) return d;
+        throw new IllegalStateException("Unexpected created_at type: " + value.getClass());
+    }
 }
