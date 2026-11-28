@@ -27,6 +27,24 @@ that executes SQL:
 Jenkins runs the full suite in the `Test` stage, before the image is built, so a failing test
 stops the deploy.
 
+## Local CI
+`git push` runs the local CI first and stops the push if a check fails. Enable it once per
+checkout by running `bash scripts/ci.sh`, which sets `git config core.hooksPath .githooks`.
+
+| Check | Notes |
+| --- | --- |
+| Compile | Main and test code. |
+| Tests | With Docker running, all tests, the same as the Jenkins `Test` stage. Without Docker, the unit tests only, with a warning that the database tests were skipped. |
+| Package jar | The same `mvn package` the Dockerfile runs. |
+| Schema validation (`--schema`) | Boots the jar on a random port against the database in `.env` with `ddl-auto=validate`. It fails if an entity no longer matches a table. |
+| Docker image (`--docker`) | The same image the pipeline's `Docker Build` stage builds. |
+
+```bash
+bash scripts/ci.sh                    # compile, tests, package
+bash scripts/ci.sh --schema --docker  # also schema validation and the Docker image
+CI_QUICK=1 git push                   # push with compile + unit tests only
+```
+
 ## CI/CD
 
 Jenkins and SonarQube are themselves containers, in a shared `cicd` compose stack that also
