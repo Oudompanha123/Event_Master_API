@@ -11,6 +11,7 @@ import com.example.final_project.service.AgendaService;
 import com.example.final_project.util.Token;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @AllArgsConstructor
@@ -49,7 +50,9 @@ public class AgendaServiceImpl implements AgendaService {
         agendaRepository.deleteAgendaByEventId(eventId);
     }
 
+    // clear + set must happen together
     @Override
+    @Transactional
     public AgendaResponse updateAgendaByEventId(Agenda agenda, Integer eventId) {
         // check event id exists or not
         if(agendaRepository.findEventIdByEventIdInAgendaTable(eventId) == null)

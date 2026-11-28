@@ -7,21 +7,34 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Smoke test for the hand-written SQL in the mappers. It is not about asset
+ * Smoke test for the native SQL in {@link AssetRepository}. It is not about asset
  * behaviour as such - it is there so a typo in a query fails the build instead
  * of reaching the deployed container.
+ *
+ * <p>{@code @DataJpaTest} runs each test in a transaction that is rolled back.
  */
 @Tag("db")
-@Transactional
-class AssetRepositoryTest extends PostgresTestBase {
+@DataJpaTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE) // use the Testcontainers PostgreSQL
+@ActiveProfiles("test")
+class AssetRepositoryTest {
+
+    @DynamicPropertySource
+    static void datasourceProperties(DynamicPropertyRegistry registry) {
+        PostgresTestBase.registerDatasource(registry);
+    }
 
     @Autowired
     private AssetRepository assetRepository;
@@ -44,6 +57,8 @@ class AssetRepositoryTest extends PostgresTestBase {
 
         assertThat(inserted.getAssetId()).isPositive();
         assertThat(inserted.getAssetName()).isEqualTo("Plastic Chair");
+        assertThat(inserted.getQty()).isEqualTo(25f);
+        assertThat(inserted.getCreatedAt()).isNotNull(); // filled by the database default
         assertThat(assetRepository.findAssetById(inserted.getAssetId(), orgId)).isNotNull();
     }
 
@@ -58,6 +73,18 @@ class AssetRepositoryTest extends PostgresTestBase {
         assertThat(found).extracting(Asset::getAssetName).containsExactly("Plastic Chair");
         assertThat(assetRepository.getTotalAssetRecordsFromSearch("plastic", orgId)).isEqualTo(1);
         assertThat(assetRepository.getTotalAssetRecords(orgId)).isEqualTo(2);
+    }
+
+    @Test
+    void updatesAndDeletesWithinTheOrganization() {
+        Asset inserted = assetRepository.insertAsset(new AssetRequest("Plastic Chair", 25f, "pcs"), orgId);
+
+        Asset updated = assetRepository.updateAsset(inserted.getAssetId(), new AssetRequest("Chair", 30f, "box"), orgId);
+        assertThat(updated.getAssetName()).isEqualTo("Chair");
+        assertThat(updated.getQty()).isEqualTo(30f);
+
+        assetRepository.deleteAssetById(inserted.getAssetId(), orgId);
+        assertThat(assetRepository.findAssetById(inserted.getAssetId(), orgId)).isNull();
     }
 
     @Test

@@ -1,125 +1,203 @@
 package com.example.final_project.repository;
 
+import com.example.final_project.entity.MaterialEntity;
+import com.example.final_project.model.Material;
 import com.example.final_project.model.MaterialStatusCount;
 import com.example.final_project.model.constant.Status;
 import com.example.final_project.model.dto.request.material.MaterialRequestForCreating;
 import com.example.final_project.model.dto.request.material.MaterialRequestForUpdating;
 import com.example.final_project.model.dto.request.material.MultipleDelete;
-import com.example.final_project.model.Material;
 import com.example.final_project.model.dto.response.material.MaterialResponse;
-import com.example.final_project.util.MaterialSqlScript;
-import org.apache.ibatis.annotations.*;
+import com.example.final_project.repository.projection.MaterialHandlerRow;
+import com.example.final_project.repository.projection.MaterialStatusCountRow;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
-@Mapper
-public interface MaterialRepository {
+public interface MaterialRepository extends JpaRepository<MaterialEntity, Integer> {
 
-    @Select("""
-        SELECT material.material_id, material.material_name, material.qty, material.unit, material.assign_date, material.due_date,
-               coalesce(member.member_name, member_history.member_name) AS handlerName,
-               coalesce(member.member_id, member_history.member_id) AS handlerId,
-               coalesce(member.picture, member_history.picture) AS picture,
-               material.supporters, material.status, material.remark
-        FROM (material LEFT JOIN member ON material.handler_id = member.member_id)
-            LEFT JOIN member_history ON material.handler_id = member_history.member_id
-        WHERE material.event_id = #{eventId} ORDER BY material.due_date ;
-    """)
-    @Results(id = "materialMapper", value = {
-            @Result(property = "materialId", column = "material_id"),
-            @Result(property = "materialName", column = "material_name"),
-            @Result(property = "assignDate", column = "assign_date"),
-            @Result(property = "dueDate", column = "due_date")
-    })
-    List<Material> getAllMaterial(Integer eventId);
+    /**
+     * Select list shared by the material queries. The handler resolves through member, falling
+     * back to member_history for deleted members (same as the old coalesce SQL).
+     */
+    String MATERIAL_ROW = """
+            select new com.example.final_project.repository.projection.MaterialHandlerRow(
+                m.materialId, m.materialName, m.qty, m.unit, m.assignDate, m.dueDate,
+                coalesce(mb.memberName, mh.memberName),
+                coalesce(mb.memberId, mh.memberId),
+                coalesce(mb.picture, mh.picture),
+                m.supporters, m.status, m.remark)
+            from MaterialEntity m
+                left join MemberEntity mb on mb.memberId = m.handlerId
+                left join MemberHistoryEntity mh on mh.memberId = m.handlerId
+            """;
 
-    @Select("""
-        select
-            Count(*) as total,
-            Count(case when status='Pending' then 1  end) as pending,
-            Count(case when status='OnGoing' then 1  end) as onGoing,
-            Count(case when status='Done' then 1 end) as done,
-            Count(case when status='Issue' then 1 end) as issue
-        from material WHERE event_id = #{eventId};
-    """)
-    MaterialStatusCount getMaterialStatusCount(Integer eventId);
+    // ---- queries ----
 
-    @Delete("""
-        DELETE FROM material WHERE material_id = #{materialId};
-    """)
-    void deleteMaterialById(Integer materialId);
+    @Query(MATERIAL_ROW + " where m.eventId = :eventId order by m.dueDate")
+    List<MaterialHandlerRow> findMaterialRowsByEventId(@Param("eventId") Integer eventId);
 
-    @SelectProvider(type = MaterialSqlScript.class, method = "deleteMaterials")
-    void deleteMaterialByIds(MultipleDelete materialIds);
+    @Query(MATERIAL_ROW + " where m.materialId = :materialId")
+    Optional<MaterialHandlerRow> findMaterialRowById(@Param("materialId") Integer materialId);
 
-    @SelectProvider(type = MaterialSqlScript.class, method = "getMaterials")
-    Integer getMaterialByIds(MultipleDelete materialIds);
+    // matches a word start: "chair" finds "Chair", "Big chair" and "Big chair set"
+    @Query(MATERIAL_ROW + """
+             where m.eventId = :eventId
+               and (m.materialName ilike concat(:name, '%')
+                    or m.materialName ilike concat('% ', :name)
+                    or m.materialName ilike concat('% ', :name, ' %'))
+            """)
+    List<MaterialHandlerRow> searchMaterialRowsByName(@Param("name") String materialName,
+                                                      @Param("eventId") Integer eventId);
 
-    @Select("""
-        SELECT material.material_id, material.material_name, material.qty, material.unit, material.assign_date, material.due_date,
-               coalesce(member.member_name, member_history.member_name) AS handlerName,
-               coalesce(member.member_id, member_history.member_id) AS handlerId,
-               coalesce(member.picture, member_history.picture) AS picture,
-               material.supporters, material.status, material.remark
-        FROM (material LEFT JOIN member ON material.handler_id = member.member_id)
-            LEFT JOIN member_history ON material.handler_id = member_history.member_id
-        WHERE material.material_id = #{materialId};
-    """)
-    @ResultMap("materialMapper")
-    Material getMaterialById(Integer materialId);
+    @Query("""
+            select new com.example.final_project.repository.projection.MaterialStatusCountRow(
+                count(m),
+                count(case when m.status = :pending then 1 end),
+                count(case when m.status = :onGoing then 1 end),
+                count(case when m.status = :done then 1 end),
+                count(case when m.status = :issue then 1 end))
+            from MaterialEntity m
+            where m.eventId = :eventId
+            """)
+    MaterialStatusCountRow countStatusesByEventId(@Param("eventId") Integer eventId,
+                                                 @Param("pending") Status pending,
+                                                 @Param("onGoing") Status onGoing,
+                                                 @Param("done") Status done,
+                                                 @Param("issue") Status issue);
 
-    @Select("""
-        SELECT material_id FROM material WHERE material_id = #{materialId} AND event_id = #{eventId};
-    """)
-    Integer getMaterialIdByMaterialId(Integer materialId, Integer eventId);
+    @Query("select m.materialId from MaterialEntity m where m.materialId = :materialId and m.eventId = :eventId")
+    Integer findMaterialIdByIdAndEventId(@Param("materialId") Integer materialId, @Param("eventId") Integer eventId);
 
-    @Select("""
-        SELECT event_id FROM material;
-    """)
-    List<Integer> getAllEventIdInMaterialTable();
+    @Query("select m.eventId from MaterialEntity m")
+    List<Integer> findAllEventIds();
 
-    @Select("""
-        SELECT material.material_id, material.material_name, material.qty, material.unit, material.assign_date, material.due_date,
-               coalesce(member.member_name, member_history.member_name) AS handlerName,
-               coalesce(member.member_id, member_history.member_id) AS handlerId,
-               coalesce(member.picture, member_history.picture) AS picture,
-               material.supporters, material.status, material.remark
-        FROM (material LEFT JOIN member ON material.handler_id = member.member_id)
-            LEFT JOIN member_history ON material.handler_id = member_history.member_id
-        WHERE material.event_id = #{eventId} AND (material_name ILIKE CONCAT(#{materialName}, '%') OR material_name ILIKE CONCAT('% ', #{materialName})
-        OR material_name ILIKE CONCAT('% ', #{materialName}, ' %'));
-    """)
-    @ResultMap("materialMapper")
-    List<Material> searchMaterialByName(String materialName, Integer eventId);
+    @Query("select count(m) from MaterialEntity m where m.materialId in :ids")
+    long countByIds(@Param("ids") List<Integer> ids);
 
-    @Select("""
-        INSERT INTO material (material_name, qty, to_get, unit, remark, status, due_date,
-                              handler_id, supporters, event_id)
-        VALUES (#{material.materialName}, #{material.qty}, #{material.qty}, #{material.unit}, 'No Remark',
-         #{material.status}, #{material.dueDate}, #{material.handlerId},
-        #{material.supporters, typeHandler = com.example.final_project.config.JsonbTypeHandler} :: JSONB, #{material.eventId})
-        RETURNING *
-    """)
-    @ResultMap("materialMapper")
-    @Result(property = "handlerId", column = "handler_id")
-    @Result(property = "eventId", column = "event_id")
-    Material createMaterial(@Param("material") MaterialRequestForCreating materialRequest);
+    @Modifying
+    @Transactional
+    @Query("update MaterialEntity m set m.status = :status where m.materialId = :materialId")
+    void setStatus(@Param("materialId") Integer materialId, @Param("status") Status status);
 
-    @Select("""
-        UPDATE material
-        SET material_name = #{material.materialName},
-            qty = #{material.qty},
-            unit = #{material.unit},
-            status = #{material.status},
-            due_date = #{material.dueDate},
-            handler_id = #{material.handlerId},
-            supporters = #{material.supporters, typeHandler = com.example.final_project.config.JsonbTypeHandler} :: JSONB
-        WHERE material_id = #{materialId}
-    """)
-    MaterialResponse updateMaterialDataByMaterialId(Integer materialId,@Param("material") MaterialRequestForUpdating materialRequestForUpdating);
+    // ---- methods the services call (signatures kept from the MyBatis mapper) ----
 
-    @Select("""
-        UPDATE material SET status = #{status} WHERE material_id = #{materialId};
-    """)
-    void updateMaterialStatus(Integer materialId, Status status);
+    default List<Material> getAllMaterial(Integer eventId) {
+        return findMaterialRowsByEventId(eventId).stream().map(MaterialRepository::toMaterial).toList();
+    }
+
+    default MaterialStatusCount getMaterialStatusCount(Integer eventId) {
+        MaterialStatusCountRow c = countStatusesByEventId(eventId, Status.Pending, Status.OnGoing, Status.Done, Status.Issue);
+        return new MaterialStatusCount(c.total().intValue(), c.pending().intValue(), c.onGoing().intValue(),
+                c.done().intValue(), c.issue().intValue());
+    }
+
+    default void deleteMaterialById(Integer materialId) {
+        deleteById(materialId);
+    }
+
+    default void deleteMaterialByIds(MultipleDelete materialIds) {
+        deleteAllByIdInBatch(materialIds.getMaterialIds());
+    }
+
+    /** Number of the given ids that exist. */
+    default Integer getMaterialByIds(MultipleDelete materialIds) {
+        return (int) countByIds(materialIds.getMaterialIds());
+    }
+
+    default Material getMaterialById(Integer materialId) {
+        return findMaterialRowById(materialId).map(MaterialRepository::toMaterial).orElse(null);
+    }
+
+    default Integer getMaterialIdByMaterialId(Integer materialId, Integer eventId) {
+        return findMaterialIdByIdAndEventId(materialId, eventId);
+    }
+
+    default List<Integer> getAllEventIdInMaterialTable() {
+        return findAllEventIds();
+    }
+
+    default List<Material> searchMaterialByName(String materialName, Integer eventId) {
+        return searchMaterialRowsByName(materialName, eventId).stream().map(MaterialRepository::toMaterial).toList();
+    }
+
+    /**
+     * Inserts the material (to_get starts equal to qty, remark "No Remark") and returns it as
+     * stored, including the assign_date the database filled in.
+     */
+    default Material createMaterial(MaterialRequestForCreating request) {
+        BigDecimal qty = toBigDecimal(request.getQty());
+        MaterialEntity saved = save(MaterialEntity.builder()
+                .materialName(request.getMaterialName())
+                .qty(qty)
+                .toGet(qty)
+                .unit(request.getUnit())
+                .remark("No Remark")
+                .status(request.getStatus())
+                .dueDate(atStartOfDay(request.getDueDate()))
+                .handlerId(request.getHandlerId())
+                .supporters(request.getSupporters())
+                .eventId(request.getEventId())
+                .build());
+        flush();
+        // re-read through a query: assign_date is set by the database, not the entity
+        return getMaterialById(saved.getMaterialId());
+    }
+
+    /**
+     * Updates name, qty, unit, status, due date, handler and supporters.
+     * Returns null, as the MyBatis version did (its UPDATE had no RETURNING).
+     */
+    default MaterialResponse updateMaterialDataByMaterialId(Integer materialId, MaterialRequestForUpdating request) {
+        findById(materialId).ifPresent(material -> {
+            material.setMaterialName(request.getMaterialName());
+            material.setQty(toBigDecimal(request.getQty()));
+            material.setUnit(request.getUnit());
+            material.setStatus(request.getStatus());
+            material.setDueDate(atStartOfDay(request.getDueDate()));
+            material.setHandlerId(request.getHandlerId());
+            material.setSupporters(request.getSupporters());
+            save(material);
+        });
+        return null;
+    }
+
+    default void updateMaterialStatus(Integer materialId, Status status) {
+        setStatus(materialId, status);
+    }
+
+    // ---- mapping ----
+
+    private static Material toMaterial(MaterialHandlerRow r) {
+        return new Material(
+                r.materialId(),
+                r.materialName(),
+                r.qty() == null ? 0f : r.qty().floatValue(),
+                r.unit(),
+                r.assignDate() == null ? null : r.assignDate().toLocalDate(),
+                r.dueDate() == null ? null : r.dueDate().toLocalDate(),
+                r.handlerId(),
+                r.handlerName(),
+                r.picture(),
+                r.supporters(),
+                r.status(),
+                r.remark());
+    }
+
+    /** Float.toString keeps the value the user typed (1.1f -> 1.1, not 1.10000002384...). */
+    private static BigDecimal toBigDecimal(float value) {
+        return new BigDecimal(Float.toString(value));
+    }
+
+    private static LocalDateTime atStartOfDay(LocalDate date) {
+        return date == null ? null : date.atStartOfDay();
+    }
 }

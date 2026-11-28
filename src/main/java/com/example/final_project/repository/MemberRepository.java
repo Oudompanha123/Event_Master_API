@@ -1,5 +1,7 @@
 package com.example.final_project.repository;
 
+import com.example.final_project.entity.MemberEntity;
+import com.example.final_project.entity.OrganizationEntity;
 import com.example.final_project.model.Member;
 import com.example.final_project.model.Organization;
 import com.example.final_project.model.constant.Roles;
@@ -8,205 +10,206 @@ import com.example.final_project.model.dto.request.authentication.ForgetPassword
 import com.example.final_project.model.dto.request.authentication.UserRequest;
 import com.example.final_project.model.dto.request.profile.ChangePasswordRequest;
 import com.example.final_project.model.dto.response.member.MemberResponse;
-import org.apache.ibatis.annotations.*;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
-@Mapper
-public interface MemberRepository {
-    @Select("""
-           SELECT * FROM member WHERE email = #{email}
-    """)
-    @Results(id = "authMapper", value = {
-            @Result(property = "organization", column = "org_id", one = @One(select = "getOrganizationById")),
-            @Result(property = "memberId", column = "member_id"),
-            @Result(property = "memberName", column = "member_name"),
-            @Result(property = "dateOfBirth", column = "date_of_birth"),
-            @Result(property = "isApprove", column = "is_approve")
-    })
+public interface MemberRepository extends JpaRepository<MemberEntity, Integer> {
 
-    Member findByEmail(String email);
+    // ---- queries ----
 
-    @Select("""
-        SELECT email from member;
-    """)
+    Optional<MemberEntity> findMemberEntityByEmail(String email);
+
+    Optional<MemberEntity> findMemberEntityByMemberIdAndOrgId(Integer memberId, Integer orgId);
+
+    @Query("select o from OrganizationEntity o where o.orgId = :orgId")
+    Optional<OrganizationEntity> findOrganizationEntity(@Param("orgId") Integer orgId);
+
+    @Query("select m.email from MemberEntity m")
     List<String> getAllEmails();
 
-    @Select("""
-        INSERT INTO member(member_name, phone, email, password, org_id, role, is_approve)
-        VALUES (#{admin.adminName}, #{admin.phone}, #{admin.email}, #{admin.password}, #{orgId}, 'ROLE_ADMIN', false)
-        RETURNING *
-    """)
-    @ResultMap("authMapper")
-    Member createAdmin(@Param("admin") AdminRequest adminRequest, Integer orgId);
+    // native: offset/limit are raw row counts, as in the original SQL
+    @Query(nativeQuery = true, value = """
+            SELECT * FROM member
+            WHERE org_id = :orgId AND is_approve = true
+            ORDER BY role
+            LIMIT :limit OFFSET :offset
+            """)
+    List<MemberEntity> findApprovedMembers(@Param("offset") Integer offset,
+                                           @Param("limit") Integer limit,
+                                           @Param("orgId") Integer orgId);
 
-    @Select("""
-        INSERT INTO organization VALUES (default, 'No Name', #{orgCode}, 'No Address', '')
-        RETURNING org_id;
-    """)
-    Integer createOrganization(String orgCode);
+    // matches a word start: "dav" finds "Davin", "Sok Davin" and "Sok Davin Ly"
+    @Query(nativeQuery = true, value = """
+            SELECT * FROM member
+            WHERE org_id = :orgId AND is_approve = true
+              AND (member_name ILIKE CONCAT(:name, '%')
+                   OR member_name ILIKE CONCAT('% ', :name)
+                   OR member_name ILIKE CONCAT('% ', :name, ' %'))
+            LIMIT :limit OFFSET :offset
+            """)
+    List<MemberEntity> searchApprovedMembers(@Param("name") String memberName,
+                                             @Param("offset") Integer offset,
+                                             @Param("limit") Integer limit,
+                                             @Param("orgId") Integer orgId);
 
-    @Select("""
-       SELECT * FROM organization WHERE org_id = #{orgId}
-    """)
-    @Results(id = "orgMapper", value = {
-            @Result(property = "orgId", column = "org_id"),
-            @Result(property = "orgName", column = "org_name"),
-    })
-    Organization getOrganizationById(Integer orgId);
+    @Query("select count(m) from MemberEntity m where m.orgId = :orgId and m.isApprove = true")
+    long countApprovedMembers(@Param("orgId") Integer orgId);
 
-    @Select("""
-        SELECT is_verify FROM otp WHERE member_id = #{memberId} ORDER BY issued_at DESC LIMIT 1;
-    """)
-    boolean isVerifiedOTP(Integer memberId);
+    @Query("""
+            select count(m) from MemberEntity m
+            where m.orgId = :orgId and m.isApprove = true
+              and (m.memberName ilike concat(:name, '%')
+                   or m.memberName ilike concat('% ', :name)
+                   or m.memberName ilike concat('% ', :name, ' %'))
+            """)
+    long countApprovedMembersByName(@Param("orgId") Integer orgId, @Param("name") String memberName);
 
+    @Query("select c.categoryId from CategoryEntity c where c.createdBy = :memberId")
+    List<Integer> findCategoryIdsCreatedBy(@Param("memberId") Integer memberId);
 
-    @Select("""
-        INSERT INTO otp (otp_code, issued_at, expiration, member_id) VALUES(#{otp}, #{issuedAt}, #{expired}, #{memberId})
-    """)
-    void createOTP(String otp, LocalDateTime issuedAt, LocalDateTime expired, Integer memberId);
+    @Modifying
+    @Transactional
+    @Query("update MemberEntity m set m.password = :password where m.email = :email")
+    void updatePasswordByEmail(@Param("email") String email, @Param("password") String password);
 
-    @Select("""
-        SELECT org_id FROM organization WHERE code = #{orgCode};
-    """)
-    Integer getOrgIdByOrgCode(String orgCode);
+    @Modifying
+    @Transactional
+    @Query("update MemberEntity m set m.isApprove = true where m.memberId = :memberId")
+    void updateIsApprovedToTrue(@Param("memberId") Integer memberId);
 
-    @Select("""
-        INSERT INTO member(member_name, phone, email, password, org_id, role)
-        VALUES (#{user.userName}, #{user.phone}, #{user.email}, #{user.password}, #{orgId}, 'ROLE_USER')
-        RETURNING *
-    """)
-    @ResultMap("authMapper")
-    Member createUser(@Param("user") UserRequest userRequest, Integer orgId);
+    @Modifying
+    @Transactional
+    @Query(value = """
+            INSERT INTO category(cate_name, org_id, created_by)
+            VALUES ('Conferences', :orgId, :memberId),
+                   ('Marathons And Races', :orgId, :memberId)
+            """, nativeQuery = true)
+    void createDefaultEventCategory(@Param("orgId") Integer orgId, @Param("memberId") Integer memberId);
 
-    @Select(("""
-        UPDATE member SET password = #{member.password} WHERE email = #{email}
-    """))
-    void newPassword(String email, @Param("member") ForgetPasswordRequest forgetPasswordRequest);
+    // ---- methods the services call (signatures kept from the MyBatis mapper) ----
 
-    @Select("""
-        SELECT otp_id FROM otp WHERE otp_code = #{otp};
-    """)
-    Integer isOtpExist(String otp);
-
-    @Select("""
-        SELECT issued_at FROM otp WHERE otp_code = #{otp};
-    """)
-    LocalDateTime issuedAt(String otp);
-
-    @Select("""
-        UPDATE otp set is_verify = true where otp_id = #{otpId};
-    """)
-    void updateOtpStatus(Integer otpId);
-
-    @Select("""
-        SELECT member_id FROM otp WHERE otp_id = #{otpId}
-    """)
-    Integer getMemberIdByOtpId(Integer otpId);
-
-    @Select("""
-        INSERT INTO category(cate_name, org_id, created_by)
-        VALUES
-            ('Conferences', #{orgId}, #{memberId}),
-            ('Marathons And Races', #{orgId}, #{memberId})
-    """)
-    void createDefaultEventCategory(Integer orgId, Integer memberId);
-
-    @Update("""
-        UPDATE member SET is_approve = true WHERE member_id = #{memberId};
-    """)
-    void updateIsApprovedToTrue(Integer memberId);
-
-    // member sidebar
-    @Select("""
-        SELECT member_id, member_name, gender, phone, email, address, picture,
-        date_of_birth, role FROM member WHERE org_id = #{orgId} AND is_approve = true ORDER BY role LIMIT #{limit} OFFSET #{offset};
-    """)
-    @Results(id = "memberMapper", value = {
-            @Result(property = "memberId", column = "member_id"),
-            @Result(property = "memberName", column = "member_name"),
-            @Result(property = "dateOfBirth", column = "date_of_birth")
+    /** Loads the security principal: the member with their organization, role and approval. */
+    default Member findByEmail(String email) {
+        return findMemberEntityByEmail(email).map(this::toMember).orElse(null);
     }
-    )
-    List<MemberResponse> getAllMembers(Integer offset, Integer limit, Integer orgId);
 
-    @Select("""
-        SELECT * FROM member WHERE member_id = #{memberId} AND org_id = #{orgId}
-    """)
-    @Results(id = "memberMappers", value = {
-            @Result(property = "memberId", column = "member_id"),
-            @Result(property = "memberName", column = "member_name"),
-            @Result(property = "dateOfBirth", column = "date_of_birth"),
-            @Result(property = "organization", column = "org_id", one = @One(select = "getOrganizationById"))
-    })
-    Member getMemberByMemberId(Integer memberId, Integer orgId);
+    default Member getMemberByMemberId(Integer memberId, Integer orgId) {
+        return findMemberEntityByMemberIdAndOrgId(memberId, orgId).map(this::toMember).orElse(null);
+    }
 
-    @Select("""
-        DELETE FROM member WHERE member_id = #{memberId}
-    """)
-    void deleteMemberById(Integer memberId);
+    default Organization getOrganizationById(Integer orgId) {
+        return findOrganizationEntity(orgId).map(OrganizationRepository::toOrganization).orElse(null);
+    }
 
-    @Select("""
-        UPDATE member SET role = #{role} WHERE member_id = #{memberId} RETURNING *
-    """)
-    @ResultMap("memberMapper")
-    MemberResponse updateMemberRole(Integer memberId, Roles role);
+    /** New organization admin; must verify their OTP before is_approve becomes true. */
+    default Member createAdmin(AdminRequest admin, Integer orgId) {
+        return toMember(save(newMember(admin.getAdminName(), admin.getPhone(), admin.getEmail(),
+                admin.getPassword(), orgId, Roles.ROLE_ADMIN)));
+    }
 
-    @Select("""
-        SELECT member_id, member_name, gender, phone, email, address, picture,
-        date_of_birth, role FROM member WHERE org_id = #{orgId} AND is_approve = true
-            AND (member_name ILIKE CONCAT(#{memberName}, '%') OR member_name ILIKE CONCAT('% ', #{memberName})
-        OR member_name ILIKE CONCAT('% ', #{memberName}, ' %'))
-            LIMIT #{limit} OFFSET #{offset}
-        ;
-    """)
-    @ResultMap("memberMapper")
-    List<MemberResponse> searchMemberByName(String memberName, Integer offset, Integer limit, Integer orgId);
+    /** New member joining with an organization code; an admin approves them later. */
+    default Member createUser(UserRequest user, Integer orgId) {
+        return toMember(save(newMember(user.getUserName(), user.getPhone(), user.getEmail(),
+                user.getPassword(), orgId, Roles.ROLE_USER)));
+    }
 
-    @Select("""
-        INSERT INTO member_history VALUES
-         (default, #{member.memberId}, #{member.memberName}, #{member.organization.orgId},
-         #{member.role}, #{member.picture}, #{member.email}, #{member.phone})
-    """)
-    void insertToHistory(@Param("member") Member member);
+    default void newPassword(String email, ForgetPasswordRequest request) {
+        updatePasswordByEmail(email, request.getPassword());
+    }
 
-    @Select("""
-        SELECT COUNT(*) FROM member WHERE org_id = #{orgId} AND is_approve = true;
-    """)
-    Integer getTotalMemberRecords(Integer orgId);
+    default void changePassword(String email, ChangePasswordRequest request) {
+        updatePasswordByEmail(email, request.getPassword());
+    }
 
-    @Select("""
-        SELECT COUNT(*) FROM member WHERE org_id = #{orgId} AND is_approve = true
-            AND (member_name ILIKE CONCAT(#{memberName}, '%') OR member_name ILIKE CONCAT('% ', #{memberName})
-        OR member_name ILIKE CONCAT('% ', #{memberName}, ' %'))
-    """)
-    Integer getTotalMemberRecordsFromSearch(Integer orgId, String memberName);
+    default List<MemberResponse> getAllMembers(Integer offset, Integer limit, Integer orgId) {
+        return findApprovedMembers(offset, limit, orgId).stream().map(MemberRepository::toMemberResponse).toList();
+    }
 
-    @Select("""
-        SELECT * FROM organization WHERE code = #{orgCode};
-    """)
-    @Result(property = "orgId", column = "org_id")
-    @Result(property = "orgName", column = "org_name")
-    Organization getOrganizationByCode(String orgCode);
+    default void deleteMemberById(Integer memberId) {
+        deleteById(memberId);
+    }
 
-    @Select(("""
-        UPDATE member SET password = #{member.password} WHERE email = #{email}
-    """))
-    void changePassword(String email, @Param("member") ChangePasswordRequest changePasswordRequest);
+    default MemberResponse updateMemberRole(Integer memberId, Roles role) {
+        return findById(memberId).map(member -> {
+            member.setRole(role);
+            return toMemberResponse(save(member));
+        }).orElse(null);
+    }
 
-    @Select("""
-        DELETE FROM otp WHERE member_id = #{memberId};
-    """)
-    void deleteOldOtp(Integer memberId);
+    default List<MemberResponse> searchMemberByName(String memberName, Integer offset, Integer limit, Integer orgId) {
+        return searchApprovedMembers(memberName, offset, limit, orgId).stream()
+                .map(MemberRepository::toMemberResponse).toList();
+    }
 
-    @Select("""
-        SELECT cate_id FROM category WHERE created_by = #{memberId};
-    """)
-    Integer getCreatedByInCategory(Integer memberId);
+    default Integer getTotalMemberRecords(Integer orgId) {
+        return (int) countApprovedMembers(orgId);
+    }
 
-    @Select("""
-        SELECT otp_id FROM otp WHERE otp_code = #{otp} AND member_id = #{memberId};
-    """)
-    Integer memberOtp(String otp, Integer memberId);
+    default Integer getTotalMemberRecordsFromSearch(Integer orgId, String memberName) {
+        return (int) countApprovedMembersByName(orgId, memberName);
+    }
+
+    /** Id of a category the member created, or null if they created none. */
+    default Integer getCreatedByInCategory(Integer memberId) {
+        return findCategoryIdsCreatedBy(memberId).stream().findFirst().orElse(null);
+    }
+
+    // ---- mapping ----
+
+    /**
+     * Builds the member the old INSERTs created; the columns they left out get the same
+     * values the database defaults gave them (address "No Address", status true, not approved).
+     */
+    private static MemberEntity newMember(String name, String phone, String email, String password,
+                                          Integer orgId, Roles role) {
+        return MemberEntity.builder()
+                .memberName(name)
+                .phone(phone)
+                .email(email)
+                .password(password)
+                .orgId(orgId)
+                .role(role)
+                .isApprove(false)
+                .address("No Address")
+                .status(true)
+                .build();
+    }
+
+    private Member toMember(MemberEntity e) {
+        Member member = new Member();
+        member.setMemberId(e.getMemberId());
+        member.setMemberName(e.getMemberName());
+        member.setGender(e.getGender());
+        member.setPhone(e.getPhone());
+        member.setEmail(e.getEmail());
+        member.setPassword(e.getPassword());
+        member.setAddress(e.getAddress());
+        member.setPicture(e.getPicture());
+        member.setDateOfBirth(e.getDateOfBirth());
+        member.setRole(e.getRole());
+        member.setApprove(Boolean.TRUE.equals(e.getIsApprove()));
+        // isVerify is never loaded from the otp table (the MyBatis mapping did not either)
+        member.setOrganization(getOrganizationById(e.getOrgId()));
+        return member;
+    }
+
+    private static MemberResponse toMemberResponse(MemberEntity e) {
+        MemberResponse response = new MemberResponse();
+        response.setMemberId(e.getMemberId());
+        response.setMemberName(e.getMemberName());
+        response.setGender(e.getGender());
+        response.setEmail(e.getEmail());
+        response.setAddress(e.getAddress());
+        response.setPicture(e.getPicture());
+        response.setRole(e.getRole() == null ? null : e.getRole().name());
+        response.setPhone(e.getPhone());
+        response.setDateOfBirth(e.getDateOfBirth() == null ? null : e.getDateOfBirth().toString());
+        return response;
+    }
 }

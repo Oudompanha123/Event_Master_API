@@ -17,7 +17,7 @@ class FinalProjectApplicationTests extends PostgresTestBase {
 
 	@Test
 	void contextLoads() {
-		// Naming beans that only exist once security, JWT and the MyBatis mappers
+		// Naming beans that only exist once security, JWT and the JPA repositories
 		// have all wired up states what this test checks, instead of leaving it
 		// implicit in "no exception was thrown".
 		assertThat(context.getBean(JwtService.class)).isNotNull();
