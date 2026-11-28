@@ -1,0 +1,10 @@
+#!/bin/sh
+# Runs the local CI before every `git push`. Enabled by running scripts/ci.sh once
+# (or: git config core.hooksPath .githooks).
+# For a quick push (compile + unit tests only):  CI_QUICK=1 git push
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+if [ "$CI_QUICK" = "1" ]; then
+  exec bash scripts/ci.sh --quick
+fi
+exec bash scripts/ci.sh
