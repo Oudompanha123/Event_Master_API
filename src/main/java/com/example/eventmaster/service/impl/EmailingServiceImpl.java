@@ -1,0 +1,71 @@
+package com.example.eventmaster.service.impl;
+
+
+import jakarta.mail.MessagingException;
+import jakarta.mail.internet.MimeMessage;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.mail.MailException;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.MimeMessageHelper;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.stereotype.Service;
+import org.thymeleaf.TemplateEngine;
+import org.thymeleaf.context.Context;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class EmailingServiceImpl {
+    private final JavaMailSender mailSender;
+    private final TemplateEngine templateEngine;
+
+    @Value("${spring.mail.username}")
+    private String fromMail;
+
+    // Local-dev escape hatch: when SMTP is unreachable, log instead of failing the request.
+    @Value("${app.mail.fail-open:false}")
+    private boolean failOpen;
+
+    private void send(MimeMessage message, String to, String logDetail) throws MessagingException {
+        try {
+            mailSender.send(message);
+        } catch (MailException e) {
+            if (!failOpen) throw e;
+            log.warn("Mail to {} NOT sent ({}). app.mail.fail-open=true, continuing. {}", to, e.getMessage(), logDetail);
+        }
+    }
+
+    @Async
+    public void sendMail(String email, String otp) throws MessagingException {
+        Context context = new Context();
+        context.setVariable("content", otp);
+        String processedString = templateEngine.process("template", context);
+        MimeMessage mimeMessage = mailSender.createMimeMessage();
+        MimeMessageHelper mimeMessageHelper = new MimeMessageHelper(mimeMessage, true);
+        mimeMessageHelper.setSubject("Registered please verify with OTP.");
+        mimeMessageHelper.setText(processedString, true);
+        ClassPathResource image = new ClassPathResource("images/logo.png");
+        mimeMessageHelper.addInline("logo", image);
+        mimeMessageHelper.setFrom(fromMail);
+        mimeMessageHelper.setTo(email);
+        send(mimeMessage, email, "OTP = " + otp);
+    }
+
+    @Async
+    public void approveMail(String email) throws MessagingException {
+        Context context = new Context();
+        String processedString = templateEngine.process("approve", context);
+        MimeMessage mimeMessage = mailSender.createMimeMessage();
+        MimeMessageHelper mimeMessageHelper = new MimeMessageHelper(mimeMessage, true);
+        mimeMessageHelper.setSubject("Approve From Admin.");
+        mimeMessageHelper.setText(processedString, true);
+        ClassPathResource image = new ClassPathResource("images/logo.png");
+        mimeMessageHelper.addInline("logo", image);
+        mimeMessageHelper.setFrom(fromMail);
+        mimeMessageHelper.setTo(email);
+        send(mimeMessage, email, "(approval notice)");
+    }
+}

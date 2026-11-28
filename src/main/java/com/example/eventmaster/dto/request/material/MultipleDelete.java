@@ -1,0 +1,14 @@
+package com.example.eventmaster.dto.request.material;
+
+import jakarta.validation.constraints.NotNull;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import java.util.List;
+
+@Data
+@AllArgsConstructor
+@NoArgsConstructor
+public class MultipleDelete {
+    private List<Integer> materialIds;
+}

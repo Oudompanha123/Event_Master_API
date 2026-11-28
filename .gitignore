@@ -35,3 +35,4 @@ build/
 ### Local environment / runtime data ###
 .env
 /data/
+.DS_Store

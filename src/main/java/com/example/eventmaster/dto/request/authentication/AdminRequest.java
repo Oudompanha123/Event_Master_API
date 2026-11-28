@@ -1,0 +1,31 @@
+package com.example.eventmaster.dto.request.authentication;
+
+import jakarta.validation.constraints.*;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+@Data
+@AllArgsConstructor
+@NoArgsConstructor
+public class AdminRequest {
+    @NotBlank
+    @NotNull
+    private String adminName;
+    @NotBlank
+    @NotNull
+    private String phone;
+    @NotBlank
+    @NotNull
+    @Size(min = 8, message = "size must be greater than or equal 8")
+    private String password;
+    @NotBlank
+    @NotNull
+    @Size(min = 8, message = "size must be greater than or equal 8")
+    private String confirmPassword;
+    @NotBlank
+    @NotNull
+    @Size(min = 11, max = 40)
+    @Email(message = "Invalid email format")
+    private String email;
+}

@@ -1,0 +1,26 @@
+package com.example.eventmaster.service;
+
+
+import com.example.eventmaster.dto.response.Asset;
+import com.example.eventmaster.dto.request.AssetRequest;
+
+import java.util.List;
+
+public interface AssetService {
+    List<Asset> findALlAsset(Integer offset, Integer limit);
+
+    List<Asset> getAllAssetsByName(String assetName, Integer offset, Integer limit);
+
+    Asset findAssetById(Integer id);
+
+    Asset updateAsset(Integer id, AssetRequest assetRequest);
+
+    Asset insertAsset(AssetRequest assetRequest);
+
+    void deleteAssetById(Integer assetId);
+
+    Integer getTotalAssetRecords();
+
+    Integer getTotalAssetRecordsFromSearch(String assetName);
+}
+

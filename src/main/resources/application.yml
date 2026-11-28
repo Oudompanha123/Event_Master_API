@@ -1,0 +1,84 @@
+# Every value is env-driven: ${VAR:default}. Defaults match the previous hardcoded settings,
+# so an unset environment behaves exactly as before. Real values live in .env (git-ignored);
+# see .env.example for the template. Passwords and the JWT secret have no default on purpose:
+# they must come from the environment.
+
+spring:
+  application:
+    name: "${APP_NAME:event-master}"
+
+  config:
+    # Load .env when one is sitting next to the app, so a plain `mvnw spring-boot:run` gets the
+    # same values docker-compose reads from it. 'optional:' means CI and the deployed container,
+    # which have no .env and get their values from the real environment instead, start exactly
+    # as before. Profile-specific files such as application-test.yml still win.
+    import: "optional:file:./.env[.properties]"
+
+  datasource:
+    url: "${DB_URL:jdbc:postgresql://localhost:5432/postgres}"
+    username: "${DB_USERNAME:postgres}"
+    password: "${DB_PASSWORD}"
+    driver-class-name: "${DB_DRIVER:org.postgresql.Driver}"
+
+  jpa:
+    hibernate:
+      # The schema is managed by script/scheme.sql, never by Hibernate. Set JPA_DDL_AUTO=validate
+      # to make Hibernate check every entity against the database on startup.
+      ddl-auto: "${JPA_DDL_AUTO:none}"
+    # Close the persistence context with the transaction instead of keeping it open for the
+    # whole web request; services return DTOs, so nothing lazy-loads in controllers.
+    open-in-view: false
+    # Print every SQL statement Hibernate runs (shows up when you call a filter API)
+    show-sql: "${JPA_SHOW_SQL:true}"
+    properties:
+      hibernate:
+        # Make the SQL readable (multi-line, indented)
+        format_sql: "${JPA_FORMAT_SQL:true}"
+
+  mail:
+    host: "${MAIL_HOST:smtp.gmail.com}"
+    port: "${MAIL_PORT:587}"
+    username: "${MAIL_USERNAME:eventmaster168@gmail.com}"
+    password: "${MAIL_PASSWORD}"
+    default-encoding: "${MAIL_ENCODING:UTF-8}"
+    properties:
+      mail:
+        smtp:
+          auth: "${MAIL_SMTP_AUTH:true}"
+          starttls:
+            enable: "${MAIL_SMTP_STARTTLS:true}"
+        mime:
+          charset: "${MAIL_MIME_CHARSET:UTF}"
+
+  servlet:
+    multipart:
+      # Enable multipart uploads
+      enabled: "${MULTIPART_ENABLED:true}"
+      # Threshold after which files are written to disk
+      file-size-threshold: "${MULTIPART_FILE_SIZE_THRESHOLD:2KB}"
+      max-file-size: "${MULTIPART_MAX_FILE_SIZE:20MB}"
+      max-request-size: "${MULTIPART_MAX_REQUEST_SIZE:50MB}"
+
+  jackson:
+    time-zone: "${APP_TIMEZONE:Asia/Phnom_Penh}"
+
+server:
+  port: "${SERVER_PORT:8080}"
+
+jwt:
+  secret: "${JWT_SECRET}"
+
+app:
+  mail:
+    # Set MAIL_FAIL_OPEN=true locally to log OTPs instead of failing when SMTP is down.
+    fail-open: "${MAIL_FAIL_OPEN:false}"
+
+logging:
+  level:
+    org:
+      hibernate:
+        SQL: DEBUG
+        # Also log the bound parameter values (the ? placeholders)
+        orm:
+          jdbc:
+            bind: TRACE
