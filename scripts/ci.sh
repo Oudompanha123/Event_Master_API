@@ -52,8 +52,10 @@ run_step() {
 docker_ok() { command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; }
 
 # ------------------------------------------------------------------ steps
+# clean first: stale files left in target/ (e.g. a deleted application-*.properties that Spring
+# would still load) can change what the tests see and give misleading results
 run_step "Compile (main + tests)" "Fix the compile errors above." \
-  $MVN test-compile
+  $MVN clean test-compile
 
 if [ "$QUICK" = 1 ]; then
   run_step "Unit tests" "Fix the failing tests (reports: target/surefire-reports)." \
@@ -86,6 +88,7 @@ if [ "$SCHEMA" = 1 ]; then
     # Boot the real app on a random free port with Hibernate validating every entity against the
     # database, wait until it has started (or failed), then stop it. (It can't boot without the web
     # server: the security config needs the web beans.)
+    mkdir -p "$LOG_DIR" # the Compile step's `mvn clean` removes target/, including this folder
     local log="$LOG_DIR/schema.log"
     java -jar "$jar" --server.port=0 \
       --spring.jpa.hibernate.ddl-auto=validate --spring.jpa.show-sql=false \
