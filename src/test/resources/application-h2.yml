@@ -1,0 +1,16 @@
+# Profile for the Docker-free context check. H2 only has to accept a connection here; no project
+# SQL is executed against it, see ContextLoadsWithoutDockerTest.
+DB_PASSWORD: sa
+MAIL_PASSWORD: test
+# Signing key is irrelevant to these tests; any valid Base64 will do.
+JWT_SECRET: "dGVzdC1vbmx5LXNpZ25pbmcta2V5LW5vdC11c2VkLWluLXByb2R1Y3Rpb24tMDE="
+
+spring:
+  datasource:
+    url: "jdbc:h2:mem:event-master;MODE=PostgreSQL;DB_CLOSE_DELAY=-1"
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  sql:
+    init:
+      mode: never

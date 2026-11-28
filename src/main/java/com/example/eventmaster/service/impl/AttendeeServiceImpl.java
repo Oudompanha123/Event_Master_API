@@ -1,0 +1,75 @@
+package com.example.eventmaster.service.impl;
+
+import com.example.eventmaster.exception.NotFoundException;
+import com.example.eventmaster.dto.response.Attendee;
+import com.example.eventmaster.dto.request.AttendeeRequest;
+import com.example.eventmaster.repository.AttendeeRepository;
+import com.example.eventmaster.repository.EventRepository;
+import com.example.eventmaster.service.AttendeeService;
+import com.example.eventmaster.security.Token;
+import lombok.AllArgsConstructor;
+import org.springframework.stereotype.Service;
+import java.util.List;
+import java.util.Objects;
+
+@Service
+@AllArgsConstructor
+public class AttendeeServiceImpl implements AttendeeService {
+    private final AttendeeRepository attendeeRepository;
+    private final EventRepository eventRepository;
+    @Override
+    public Attendee createAttendee(AttendeeRequest attendeeRequest) {
+        // check event id exist or not
+        if(eventRepository.getEventByIdNoOrgId(attendeeRequest.getEventId()) == null){
+            throw new NotFoundException("Event id : " + attendeeRequest.getEventId() + " not found");
+        }
+        return attendeeRepository.createAttendee(attendeeRequest);
+    }
+
+    @Override
+    public Integer getTotalAttendeeRecord(Integer eventId) {
+        if(attendeeRepository.getTotalAttendeeRecord(eventId) == 0)
+            throw new NotFoundException("Attendee is not found in database");
+        return attendeeRepository.getTotalAttendeeRecord(eventId);
+    }
+
+    @Override
+    public List<Attendee> getAttendeesByEventId(Integer eventId, Integer offset, Integer limit) {
+        // check event id exist or not
+        if(eventRepository.getEventById(Token.getOrgIdByToken(), eventId) == null)
+            throw new NotFoundException("Event id : " + eventId + " not found");
+        offset = (offset - 1) * limit;
+        return attendeeRepository.getAttendeesByEventId(eventId, offset, limit);
+    }
+
+    @Override
+    public void deleteAttendeeById(Integer attendeeId) {
+        if(attendeeRepository.getAttendeeByAttendeeId(attendeeId) == null)
+            throw new NotFoundException("Attendee id : " + attendeeId + " not found in database");
+        attendeeRepository.deleteAttendeeById(attendeeId);
+    }
+
+    @Override
+    public Integer getTotalAttendeeRecordsFromSearch(Integer eventId, String attendeeNameOrPhone) {
+
+        // if attendeeNameOrPhone is null then getAllTotalAttendeeRecords
+        if(Objects.equals(attendeeNameOrPhone, "") || attendeeNameOrPhone == null)
+            return getTotalAttendeeRecord(eventId);
+
+        if(eventRepository.getEventById(Token.getOrgIdByToken(), eventId) == null)
+            throw new NotFoundException("Event id : " + eventId + " not found");
+        if(attendeeRepository.getTotalAttendeeRecordsFromSearch(eventId, attendeeNameOrPhone) == 0)
+            throw new NotFoundException("Attendee is not found in database");
+        return attendeeRepository.getTotalAttendeeRecordsFromSearch(eventId, attendeeNameOrPhone.trim());
+    }
+
+    @Override
+    public List<Attendee> searchAttendeeByNameOrPhone(Integer eventId, String attendeeNameOrPhone, Integer offset, Integer limit) {
+
+        // if attendeeNameOrPhone is null then getAllTotalAttendeeRecords
+        if(Objects.equals(attendeeNameOrPhone, "") || attendeeNameOrPhone == null)
+            return getAttendeesByEventId(eventId, offset, limit);
+        offset = (offset - 1) * limit;
+        return attendeeRepository.searchAttendeeByNameOrPhone(eventId, attendeeNameOrPhone.trim(), offset, limit);
+    }
+}

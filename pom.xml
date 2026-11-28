@@ -11,8 +11,8 @@
 	<groupId>com.example</groupId>
 	<artifactId>event-master</artifactId>
 	<version>1.0.0</version>
-	<name>final_project</name>
-	<description>final_project</description>
+	<name>event-master</name>
+	<description>Event Master API</description>
 	<properties>
 		<java.version>21</java.version>
 		<lombok.version>1.18.46</lombok.version>
