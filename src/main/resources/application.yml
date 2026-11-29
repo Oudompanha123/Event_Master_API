@@ -72,6 +72,11 @@ app:
   mail:
     # Set MAIL_FAIL_OPEN=true locally to log OTPs instead of failing when SMTP is down.
     fail-open: "${MAIL_FAIL_OPEN:false}"
+  file:
+    # The address browsers use to reach this API, e.g. https://api.example.com. Links to uploaded
+    # files (posters, pictures, logos) are stored as paths and sent to clients on this base URL.
+    # Empty: use the host of the current request (fine for local development).
+    public-base-url: "${FILE_PUBLIC_BASE_URL:}"
 
 logging:
   level:
