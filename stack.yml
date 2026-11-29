@@ -26,6 +26,8 @@ services:
       DB_PASSWORD: ${DB_PASSWORD}
       MAIL_PASSWORD: ${MAIL_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}
+      # Where browsers reach this API (the published port above); file links are built on it.
+      FILE_PUBLIC_BASE_URL: ${FILE_PUBLIC_BASE_URL:-http://localhost:8899}
 
     volumes:
       # Uploads are written relative to the container working directory, so they
