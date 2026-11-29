@@ -3,6 +3,7 @@ package com.example.eventmaster.controller;
 import com.example.eventmaster.dto.response.APIResponse;
 import com.example.eventmaster.dto.response.FileResponse;
 import com.example.eventmaster.service.FileService;
+import com.example.eventmaster.util.FileUrls;
 import lombok.AllArgsConstructor;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
@@ -11,7 +12,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
-import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.io.IOException;
 import java.time.LocalDateTime;
@@ -27,10 +27,9 @@ public class FileController {
     public ResponseEntity<?> uploadFile(@RequestParam MultipartFile file) throws IOException {
         String fileName = fileService.saveFile(file);
 
-        String fileUrl = ServletUriComponentsBuilder
-                .fromCurrentContextPath()
-                .path("/api/file/getFile__Query__fileName=" + fileName)
-                .toUriString().replace("__Query__", "?");
+        // Host-independent path; responses turn it into an absolute URL on the public base URL
+        // (see FileUrls), so it is safe to store as is.
+        String fileUrl = FileUrls.pathFor(fileName);
 
         APIResponse<FileResponse> response = new APIResponse<>(
                 "Uploaded file successfully",

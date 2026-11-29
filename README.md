@@ -131,6 +131,15 @@ shell that runs it, which is how the Jenkins credentials reach the service witho
 secret being written to a file. It does **not** read `.env`, so a manual deploy has to
 export the values first.
 
+Links to uploaded files (event posters, member pictures, organization logos) are stored as
+paths (`/api/file/getFile?fileName=...`) and sent to clients as absolute URLs on
+`FILE_PUBLIC_BASE_URL`, the address browsers use to reach the API. `stack.yml` defaults it to
+`http://localhost:8899` (the published port); set it to the real public URL when the API sits
+behind a domain or reverse proxy. Without it the host of each request is used, which breaks as
+soon as the web app calls the API through a container-only name such as
+`host.docker.internal`. Rows saved with an absolute URL by older builds are rewritten on the
+way out, so they need no migration.
+
 `update_config` is set to `order: start-first` with `failure_action: rollback`, so a
 redeploy brings the new task up before retiring the old one and puts the previous task back
 if the new image never serves. The uploads volume is declared `external` so that
