@@ -3,7 +3,7 @@
 
 > [!NOTE]
 >  1. JDK 21 required for all installation methods
->  2. Install Postgres : <br> host = 110.74.194.124 <br> port = 5440 <br> username = gatherly <br> password = gatherly
+>  2. A PostgreSQL database. Copy `.env.example` to `.env` and set `DB_URL`, `DB_USERNAME` and `DB_PASSWORD` for your server.
       
 ## Getting started
 
