@@ -19,6 +19,15 @@ spring:
     username: "${DB_USERNAME:postgres}"
     password: "${DB_PASSWORD}"
     driver-class-name: "${DB_DRIVER:org.postgresql.Driver}"
+    # Keep the pool small: hosted Postgres plans allow only a few connections, and during a deploy
+    # the old and new instances are both connected. Idle connections are closed after a while so
+    # they don't hold slots.
+    hikari:
+      maximum-pool-size: "${DB_POOL_MAX_SIZE:5}"
+      minimum-idle: "${DB_POOL_MIN_IDLE:1}"
+      idle-timeout: "${DB_POOL_IDLE_TIMEOUT_MS:60000}"
+      max-lifetime: "${DB_POOL_MAX_LIFETIME_MS:300000}"
+      connection-timeout: "${DB_POOL_CONNECTION_TIMEOUT_MS:30000}"
 
   jpa:
     hibernate:
