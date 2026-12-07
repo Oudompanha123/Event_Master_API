@@ -1,11 +1,11 @@
-# Render Blueprint: the Event Master database, API and web app in one place.
+# Render Blueprint: the Event Master database and API.
+#
+# The web app is not here: it is hosted on Vercel (https://event-master-web-rouge.vercel.app),
+# which proxies /backend/* to this API through its API_URL setting.
 #
 # Create it once in the Render dashboard: New -> Blueprint -> pick this repo. Render then asks for
-# every value marked `sync: false`. After that, each push to `main` redeploys the service whose
-# repo changed. Full steps, including loading the database schema: README.md, "Deploy on Render".
-#
-# Service URLs come from the names below (https://<name>.onrender.com). If Render reports a name as
-# taken and adds a suffix, update API_URL and NEXTAUTH_URL on the web service to the real URLs.
+# every value marked `sync: false`. After that, each push to `main` redeploys the API.
+# Full steps, including loading the database schema: README.md, "Deploy on Render".
 
 databases:
   - name: event-master-db
@@ -56,27 +56,3 @@ services:
         value: WARN
       - key: LOGGING_LEVEL_ORG_HIBERNATE_ORM_JDBC_BIND
         value: WARN
-
-  # ---- Next.js web app (from the Event_Master_Web repo) ----
-  - type: web
-    name: event-master-web
-    runtime: docker
-    repo: https://github.com/Oudompanha123/Event_Master_Web
-    branch: main
-    dockerfilePath: ./Dockerfile
-    plan: free
-    region: singapore
-    healthCheckPath: /login
-    envVars:
-      - key: PORT
-        value: "3000"
-      # Render passes these to `docker build` as build args too; the Dockerfile needs API_URL at
-      # build time (Next.js bakes the /backend proxy into the build). Trailing slash required.
-      - key: API_URL
-        value: https://event-master-api.onrender.com/api/
-      - key: NEXTAUTH_URL
-        value: https://event-master-web.onrender.com
-      - key: NEXTAUTH_SECRET
-        generateValue: true
-      - key: KNOCK_SECRET_API_KEY
-        sync: false
