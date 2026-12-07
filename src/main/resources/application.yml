@@ -15,7 +15,9 @@ spring:
     import: "optional:file:./.env[.properties]"
 
   datasource:
-    url: "${DB_URL:jdbc:postgresql://localhost:5432/postgres}"
+    # DB_URL wins when set. Otherwise the URL is built from DB_HOST/DB_PORT/DB_NAME, which is what
+    # Render hands a service for its database (render.yaml); Render has no JDBC-style URL.
+    url: "${DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:postgres}}"
     username: "${DB_USERNAME:postgres}"
     password: "${DB_PASSWORD}"
     driver-class-name: "${DB_DRIVER:org.postgresql.Driver}"
@@ -84,8 +86,9 @@ app:
   file:
     # The address browsers use to reach this API, e.g. https://api.example.com. Links to uploaded
     # files (posters, pictures, logos) are stored as paths and sent to clients on this base URL.
-    # Empty: use the host of the current request (fine for local development).
-    public-base-url: "${FILE_PUBLIC_BASE_URL:}"
+    # Empty: use the host of the current request (fine for local development). On Render it falls
+    # back to RENDER_EXTERNAL_URL, which Render sets to the service's public https address.
+    public-base-url: "${FILE_PUBLIC_BASE_URL:${RENDER_EXTERNAL_URL:}}"
 
 logging:
   level:
