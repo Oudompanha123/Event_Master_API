@@ -1,0 +1,82 @@
+# Render Blueprint: the Event Master database, API and web app in one place.
+#
+# Create it once in the Render dashboard: New -> Blueprint -> pick this repo. Render then asks for
+# every value marked `sync: false`. After that, each push to `main` redeploys the service whose
+# repo changed. Full steps, including loading the database schema: README.md, "Deploy on Render".
+#
+# Service URLs come from the names below (https://<name>.onrender.com). If Render reports a name as
+# taken and adds a suffix, update API_URL and NEXTAUTH_URL on the web service to the real URLs.
+
+databases:
+  - name: event-master-db
+    databaseName: event_master
+    user: event_master
+    plan: free
+    region: singapore
+
+services:
+  # ---- Spring Boot API ----
+  - type: web
+    name: event-master-api
+    runtime: docker
+    repo: https://github.com/Oudompanha123/Event_Master_API
+    branch: main
+    dockerfilePath: ./Dockerfile
+    plan: free
+    region: singapore
+    # Public and doesn't touch the database, so the service shows healthy before the schema exists.
+    healthCheckPath: /v3/api-docs
+    envVars:
+      - key: PORT
+        value: "8080"
+      # application.yml builds the JDBC URL from these three when DB_URL is unset.
+      - key: DB_HOST
+        fromDatabase: { name: event-master-db, property: host }
+      - key: DB_PORT
+        fromDatabase: { name: event-master-db, property: port }
+      - key: DB_NAME
+        fromDatabase: { name: event-master-db, property: database }
+      - key: DB_USERNAME
+        fromDatabase: { name: event-master-db, property: user }
+      - key: DB_PASSWORD
+        fromDatabase: { name: event-master-db, property: password }
+      # JwtService Base64-decodes the secret; Render generates a random Base64 value.
+      - key: JWT_SECRET
+        generateValue: true
+      # Gmail app password for eventmaster168@gmail.com (sends the sign-up OTPs).
+      - key: MAIL_PASSWORD
+        sync: false
+      # The free plan has 512 MB: keep the JVM well inside it.
+      - key: JAVA_TOOL_OPTIONS
+        value: "-XX:MaxRAMPercentage=70 -XX:+UseSerialGC -Xss512k"
+      # Quiet production logs; bound-parameter logging would also print user data.
+      - key: JPA_SHOW_SQL
+        value: "false"
+      - key: LOGGING_LEVEL_ORG_HIBERNATE_SQL
+        value: WARN
+      - key: LOGGING_LEVEL_ORG_HIBERNATE_ORM_JDBC_BIND
+        value: WARN
+
+  # ---- Next.js web app (from the Event_Master_Web repo) ----
+  - type: web
+    name: event-master-web
+    runtime: docker
+    repo: https://github.com/Oudompanha123/Event_Master_Web
+    branch: main
+    dockerfilePath: ./Dockerfile
+    plan: free
+    region: singapore
+    healthCheckPath: /login
+    envVars:
+      - key: PORT
+        value: "3000"
+      # Render passes these to `docker build` as build args too; the Dockerfile needs API_URL at
+      # build time (Next.js bakes the /backend proxy into the build). Trailing slash required.
+      - key: API_URL
+        value: https://event-master-api.onrender.com/api/
+      - key: NEXTAUTH_URL
+        value: https://event-master-web.onrender.com
+      - key: NEXTAUTH_SECRET
+        generateValue: true
+      - key: KNOCK_SECRET_API_KEY
+        sync: false
