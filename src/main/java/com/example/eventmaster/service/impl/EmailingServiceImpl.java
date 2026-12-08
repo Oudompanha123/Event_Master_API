@@ -21,6 +21,12 @@ import org.thymeleaf.context.Context;
 public class EmailingServiceImpl {
     private final JavaMailSender mailSender;
     private final TemplateEngine templateEngine;
+    private final GmailApiSender gmailApiSender;
+
+    // How mail leaves the app: "smtp" (default, JavaMailSender) or "gmail-api" (HTTPS, for hosts that
+    // block SMTP ports, such as Render's free plan).
+    @Value("${app.mail.provider:smtp}")
+    private String provider;
 
     // Sender address. Defaults to the SMTP login, which is right for Gmail; relays such as Brevo log
     // in with a generated name, so set MAIL_FROM to a sender verified with them.
@@ -33,7 +39,11 @@ public class EmailingServiceImpl {
 
     private void send(MimeMessage message, String to, String logDetail) throws MessagingException {
         try {
-            mailSender.send(message);
+            if ("gmail-api".equalsIgnoreCase(provider.trim())) {
+                gmailApiSender.send(message);
+            } else {
+                mailSender.send(message);
+            }
         } catch (MailException e) {
             if (!failOpen) throw e;
             log.warn("Mail to {} NOT sent ({}). app.mail.fail-open=true, continuing. {}", to, e.getMessage(), logDetail);

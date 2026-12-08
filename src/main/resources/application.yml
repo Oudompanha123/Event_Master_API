@@ -92,6 +92,15 @@ app:
     # The From address. Empty: use the SMTP login (spring.mail.username), as with Gmail.
     # With a relay such as Brevo, set MAIL_FROM to a sender you verified there.
     from: "${MAIL_FROM:${spring.mail.username}}"
+    # How mail is sent: "smtp" (spring.mail above) or "gmail-api" (Gmail REST API over HTTPS, for
+    # hosts that block SMTP ports, such as Render's free plan). With gmail-api, MAIL_FROM must be
+    # the Gmail account that granted the refresh token.
+    provider: "${MAIL_PROVIDER:smtp}"
+    gmail:
+      client-id: "${GMAIL_CLIENT_ID:}"
+      client-secret: "${GMAIL_CLIENT_SECRET:}"
+      refresh-token: "${GMAIL_REFRESH_TOKEN:}"
+      timeout-ms: "${GMAIL_TIMEOUT_MS:10000}"
   file:
     # The address browsers use to reach this API, e.g. https://api.example.com. Links to uploaded
     # files (posters, pictures, logos) are stored as paths and sent to clients on this base URL.
