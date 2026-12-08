@@ -73,9 +73,13 @@ public class AuthController {
             @Parameter(description = "Format : example@gmail.com")
             @RequestParam @NotBlank @NotBlank @Size(min = 11, max = 40)
             @Email(message = "Invalid email format")
-            String email
+            String email,
+            @Parameter(description = "verify (default): account verification email. reset: forgot-password email")
+            @RequestParam(defaultValue = "verify")
+            @Pattern(regexp = "^(verify|reset)$", message = "purpose must be verify or reset")
+            String purpose
     ){
-        return PostResponse.postResponse(memberService.resendOTP(email), null);
+        return PostResponse.postResponse(memberService.resendOTP(email, "reset".equals(purpose)), null);
     }
 
     @GetMapping("/org/{code}")

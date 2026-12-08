@@ -20,7 +20,7 @@ public interface MemberService extends UserDetailsService {
 
     String verifyOTP(String otp, String email);
 
-    String resendOTP(String email);
+    String resendOTP(String email, boolean passwordReset);
 
     void authenticate(String email, String password) throws Exception;
 

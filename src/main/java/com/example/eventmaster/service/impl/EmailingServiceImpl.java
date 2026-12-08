@@ -50,14 +50,26 @@ public class EmailingServiceImpl {
         }
     }
 
+    /** OTP for verifying a new account (sign-up and its resend). */
     @Async
     public void sendMail(String email, String otp) throws MessagingException {
+        sendOtpMail(email, otp, false);
+    }
+
+    /** OTP for resetting a forgotten password. */
+    @Async
+    public void sendPasswordResetMail(String email, String otp) throws MessagingException {
+        sendOtpMail(email, otp, true);
+    }
+
+    private void sendOtpMail(String email, String otp, boolean reset) throws MessagingException {
         Context context = new Context();
         context.setVariable("content", otp);
+        context.setVariable("reset", reset);
         String processedString = templateEngine.process("template", context);
         MimeMessage mimeMessage = mailSender.createMimeMessage();
         MimeMessageHelper mimeMessageHelper = new MimeMessageHelper(mimeMessage, true);
-        mimeMessageHelper.setSubject("Registered please verify with OTP.");
+        mimeMessageHelper.setSubject(reset ? "Reset your EventMaster password" : "Registered please verify with OTP.");
         mimeMessageHelper.setText(processedString, true);
         ClassPathResource image = new ClassPathResource("images/logo.png");
         mimeMessageHelper.addInline("logo", image);
