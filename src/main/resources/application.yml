@@ -58,6 +58,12 @@ spring:
           auth: "${MAIL_SMTP_AUTH:true}"
           starttls:
             enable: "${MAIL_SMTP_STARTTLS:true}"
+          # JavaMail waits forever by default. Fail fast instead, so a blocked or slow SMTP server
+          # (e.g. outbound SMTP ports blocked on the host) returns an error within seconds rather
+          # than hanging the sign-up request until the caller times out. Values in milliseconds.
+          connectiontimeout: "${MAIL_CONNECTION_TIMEOUT_MS:10000}"
+          timeout: "${MAIL_READ_TIMEOUT_MS:10000}"
+          writetimeout: "${MAIL_WRITE_TIMEOUT_MS:10000}"
         mime:
           charset: "${MAIL_MIME_CHARSET:UTF}"
 
