@@ -89,6 +89,9 @@ app:
   mail:
     # Set MAIL_FAIL_OPEN=true locally to log OTPs instead of failing when SMTP is down.
     fail-open: "${MAIL_FAIL_OPEN:false}"
+    # The From address. Empty: use the SMTP login (spring.mail.username), as with Gmail.
+    # With a relay such as Brevo, set MAIL_FROM to a sender you verified there.
+    from: "${MAIL_FROM:${spring.mail.username}}"
   file:
     # The address browsers use to reach this API, e.g. https://api.example.com. Links to uploaded
     # files (posters, pictures, logos) are stored as paths and sent to clients on this base URL.

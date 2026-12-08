@@ -22,7 +22,9 @@ public class EmailingServiceImpl {
     private final JavaMailSender mailSender;
     private final TemplateEngine templateEngine;
 
-    @Value("${spring.mail.username}")
+    // Sender address. Defaults to the SMTP login, which is right for Gmail; relays such as Brevo log
+    // in with a generated name, so set MAIL_FROM to a sender verified with them.
+    @Value("${app.mail.from:${spring.mail.username}}")
     private String fromMail;
 
     // Local-dev escape hatch: when SMTP is unreachable, log instead of failing the request.
