@@ -216,14 +216,18 @@ public class MemberServiceImpl implements MemberService {
 
     @Override
     @Transactional
-    public String resendOTP(String email) {
+    public String resendOTP(String email, boolean passwordReset) {
         Member member = memberRepository.findByEmail(email);
         if(member == null)
             throw new NotFoundException("Email does not exist");
         try {
             String otp = OtpUtil.generateOtp();
-            // send mail
-            emailingService.sendMail(email, otp);
+            // send mail: same OTP flow, but the reset wording when it is for a forgotten password
+            if (passwordReset) {
+                emailingService.sendPasswordResetMail(email, otp);
+            } else {
+                emailingService.sendMail(email, otp);
+            }
 
             // delete member's old otp
             otpRepository.deleteByMemberIdQuery(member.getMemberId());
