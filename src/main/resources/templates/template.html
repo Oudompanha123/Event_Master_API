@@ -15,7 +15,8 @@ which would be taken as an input from the user.
 
     <p style="padding: 5px; margin-top: -50px">
         Hello <b>User</b>, <br>
-        Thank you for choosing <b>EventMaster</b>. Use this OTP to complete your Sign Up procedures and verify your account on <b>EventMaster</b>.
+        <span th:if="${reset}">We received a request to reset your <b>EventMaster</b> password. Use this OTP to set a new password. If you did not ask for this, you can ignore this email.</span>
+        <span th:unless="${reset}">Thank you for choosing <b>EventMaster</b>. Use this OTP to complete your Sign Up procedures and verify your account on <b>EventMaster</b>.</span>
         <br><br>
         <b>Remember</b>, Never share this OTP with
         anyone, not even if <b>EventMaster</b> ask to you.
