@@ -292,7 +292,7 @@ public class AuthServiceImpl implements AuthService {
 
     private AuthResponse issueTokens(Member member) {
         String accessToken = jwtTokenProvider.generateAccessToken(member);
-        RefreshTokenStore.IssuedRefreshToken refreshToken = refreshTokenStore.issue(member.getMemberId());
+        RefreshTokenStore.IssuedRefreshToken refreshToken = refreshTokenStore.issue(member.getMemberId(), member.getEmail());
         return AuthMapper.toAuthResponse(accessToken, jwtTokenProvider.getAccessTokenTtlSeconds(),
                 refreshToken, refreshTokenStore.getTtlSeconds());
     }
