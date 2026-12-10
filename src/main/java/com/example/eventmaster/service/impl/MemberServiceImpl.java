@@ -1,7 +1,7 @@
 package com.example.eventmaster.service.impl;
 
-import com.example.eventmaster.exception.BadRequestException;
-import com.example.eventmaster.exception.NotFoundException;
+import com.example.eventmaster.exception.ApiException;
+import com.example.eventmaster.exception.ErrorCode;
 import com.example.eventmaster.security.Member;
 import com.example.eventmaster.dto.response.Organization;
 import com.example.eventmaster.entity.enums.Roles;
@@ -39,13 +39,13 @@ public class MemberServiceImpl implements MemberService {
         // check member is existed or not
         Member member = memberRepository.getMemberByMemberId(memberId, Token.getOrgIdByToken());
         if(member == null)
-            throw new NotFoundException("Member not found");
+            throw new ApiException(ErrorCode.MEMBER_NOT_FOUND);
         else{
             // check member is admin or not
             if(member.getRole().equals(Roles.ROLE_ADMIN))
-                throw new BadRequestException("You can't delete whose role as admin");
+                throw new ApiException(ErrorCode.ADMIN_CANNOT_BE_DELETED);
             if(memberRepository.getCreatedByInCategory(memberId) != null)
-                throw new BadRequestException("Cannot delete this member because this member has create category");
+                throw new ApiException(ErrorCode.MEMBER_HAS_CATEGORIES);
 
             memberHistoryRepository.insertToHistory(member);
             memberRepository.deleteMemberById(memberId);
@@ -58,7 +58,7 @@ public class MemberServiceImpl implements MemberService {
         // check member is existed or not
         Member member = memberRepository.getMemberByMemberId(memberId, Token.getOrgIdByToken());
         if(member == null)
-            throw new NotFoundException("Member not found");
+            throw new ApiException(ErrorCode.MEMBER_NOT_FOUND);
         return memberRepository.updateMemberRole(memberId, role);
     }
 
@@ -86,7 +86,7 @@ public class MemberServiceImpl implements MemberService {
     public Organization getOrganizationByCode(String orgCode) {
         Organization organization = organizationRepository.getOrganizationByCode(orgCode);
         if(organization == null)
-            throw new NotFoundException("Organization not found");
+            throw new ApiException(ErrorCode.ORGANIZATION_NOT_FOUND);
         return organization;
     }
 }

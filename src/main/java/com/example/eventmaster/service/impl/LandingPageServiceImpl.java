@@ -1,7 +1,7 @@
 package com.example.eventmaster.service.impl;
 
-import com.example.eventmaster.exception.BadRequestException;
-import com.example.eventmaster.exception.NotFoundException;
+import com.example.eventmaster.exception.ApiException;
+import com.example.eventmaster.exception.ErrorCode;
 import com.example.eventmaster.dto.response.landingPage.*;
 import com.example.eventmaster.repository.EventRepository;
 import com.example.eventmaster.repository.LandingPageRepository;
@@ -27,7 +27,7 @@ public class LandingPageServiceImpl implements LandingPageService {
     public EventDetailInLandingPage getDetailEventByEventId(Integer eventId) {
         // check event is existed or not
         if(landingPageRepository.getDetailEventByEventId(eventId) == null)
-            throw new NotFoundException("Event id : " + eventId + " not found");
+            throw new ApiException(ErrorCode.EVENT_NOT_FOUND, eventId);
         return landingPageRepository.getDetailEventByEventId(eventId);
     }
 
@@ -36,17 +36,17 @@ public class LandingPageServiceImpl implements LandingPageService {
 
         // check event is_post = true or not
         if(landingPageRepository.getEventById(eventId) == null)
-            throw new BadRequestException("Event id : " + eventId + " is not published");
+            throw new ApiException(ErrorCode.EVENT_NOT_PUBLISHED, eventId);
 
         // check form when it is null
         if(landingPageRepository.getFormByEventId(eventId) == null)
-            throw new NotFoundException("Event id : " + eventId + " don't have form");
+            throw new ApiException(ErrorCode.EVENT_FORM_NOT_FOUND, eventId);
 
         // check attendee is full or not
         Integer maxAttendees = eventRepository.getEventByIdNoOrgId(eventId).getMaxAttendee();
         Integer totalAttendeesInEvent = landingPageRepository.getTotalAttendees(eventId);
         if(totalAttendeesInEvent >= maxAttendees)
-            throw new BadRequestException("Attendee in event is full");
+            throw new ApiException(ErrorCode.EVENT_FULL);
 
         return landingPageRepository.getFormByEventId(eventId);
     }
@@ -100,7 +100,7 @@ public class LandingPageServiceImpl implements LandingPageService {
     public List<EventResponseLandingPage> getEventByCategoryName(String cateName, Integer offset, Integer limit) {
         offset = (offset - 1) * limit;
         if(landingPageRepository.getEventByCategoryName(cateName, offset, limit).isEmpty())
-            throw new NotFoundException("Category name : " + cateName + " not found");
+            throw new ApiException(ErrorCode.CATEGORY_NAME_NOT_FOUND, cateName);
 
         return landingPageRepository.getEventByCategoryName(cateName, offset, limit);
     }

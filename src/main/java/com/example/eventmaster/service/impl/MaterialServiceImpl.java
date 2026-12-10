@@ -1,7 +1,7 @@
 package com.example.eventmaster.service.impl;
 
-import com.example.eventmaster.exception.BadRequestException;
-import com.example.eventmaster.exception.NotFoundException;
+import com.example.eventmaster.exception.ApiException;
+import com.example.eventmaster.exception.ErrorCode;
 import com.example.eventmaster.dto.response.MaterialStatusCount;
 import com.example.eventmaster.security.Member;
 import com.example.eventmaster.entity.enums.Roles;
@@ -35,13 +35,13 @@ public class MaterialServiceImpl implements MaterialService {
     @Override
     public List<Material> getAllMaterials(Integer eventId) {
         if(eventRepository.getEventById(Token.getOrgIdByToken(), eventId) == null)
-            throw new NotFoundException("Event id : " + eventId + " not found");
+            throw new ApiException(ErrorCode.EVENT_NOT_FOUND, eventId);
 
         List<Integer> eventIdList = materialRepository.getAllEventIdInMaterialTable();
         if(eventIdList.contains(eventId))
             return materialRepository.getAllMaterial(eventId);
         else
-            throw new NotFoundException("This event id : " + eventId + " has no any material");
+            throw new ApiException(ErrorCode.EVENT_HAS_NO_MATERIAL, eventId);
     }
 
     @Override
@@ -52,7 +52,7 @@ public class MaterialServiceImpl implements MaterialService {
     @Override
     public void deleteMaterialById(Integer materialId) {
         if(materialRepository.getMaterialById(materialId) == null)
-            throw new NotFoundException("Material id : " + materialId + " not found");
+            throw new ApiException(ErrorCode.MATERIAL_NOT_FOUND, materialId);
         materialRepository.deleteMaterialById(materialId);
     }
 
@@ -60,25 +60,25 @@ public class MaterialServiceImpl implements MaterialService {
     public void deleteMaterialByIds(MultipleDelete materialIds) {
         // check empty data in list
         if(materialIds.getMaterialIds().isEmpty())
-            throw new BadRequestException("Material cannot be empty");
+            throw new ApiException(ErrorCode.MATERIAL_EMPTY);
 
         // all id that pass from client must be match all, else throw exception
         if(materialRepository.getMaterialByIds(materialIds) != materialIds.getMaterialIds().size())
-            throw new NotFoundException("Material id is not found");
+            throw new ApiException(ErrorCode.MATERIALS_NOT_FOUND);
         materialRepository.deleteMaterialByIds(materialIds);
     }
 
     @Override
     public Material getMaterialById(Integer materialId) {
         if(materialRepository.getMaterialById(materialId) == null)
-            throw new NotFoundException("Material id : " + materialId + " not found");
+            throw new ApiException(ErrorCode.MATERIAL_NOT_FOUND, materialId);
         return materialRepository.getMaterialById(materialId);
     }
 
     @Override
     public List<Material> SearchMaterialByName(String materialName, Integer eventId) {
         if(eventRepository.getEventById(Token.getOrgIdByToken(), eventId) == null)
-            throw new NotFoundException("Event id : " + eventId + " not found");
+            throw new ApiException(ErrorCode.EVENT_NOT_FOUND, eventId);
         return materialRepository.searchMaterialByName(materialName, eventId);
     }
 
@@ -88,11 +88,11 @@ public class MaterialServiceImpl implements MaterialService {
         if(materialRequest.getHandlerId() == null)
             materialRequest.setHandlerId(null);
         else if(memberRepository.getMemberByMemberId(materialRequest.getHandlerId(), Token.getOrgIdByToken()) == null)
-            throw new NotFoundException("Member id : " + materialRequest.getHandlerId() + " Not found");
+            throw new ApiException(ErrorCode.MEMBER_ID_NOT_FOUND, materialRequest.getHandlerId());
 
         // check event id exists or not
         if(eventRepository.getEventById(Token.getOrgIdByToken(), materialRequest.getEventId()) == null)
-            throw new NotFoundException("Event id : " + materialRequest.getEventId() + " Not found");
+            throw new ApiException(ErrorCode.EVENT_NOT_FOUND, materialRequest.getEventId());
 
         // create material
         return modelMapper.map(materialRepository.createMaterial(materialRequest), MaterialResponse.class);
@@ -116,10 +116,10 @@ public class MaterialServiceImpl implements MaterialService {
 
         // check event id exist or not
         if(eventRepository.getEventById(Token.getOrgIdByToken(), materialRequestForUpdating.getEventId()) == null)
-            throw new NotFoundException("Event id : " + materialRequestForUpdating.getEventId() + " not found");
+            throw new ApiException(ErrorCode.EVENT_NOT_FOUND, materialRequestForUpdating.getEventId());
 
         if(materialRepository.getMaterialIdByMaterialId(materialId, materialRequestForUpdating.getEventId()) == null)
-            throw new NotFoundException("Material id : " + materialId + " not found");
+            throw new ApiException(ErrorCode.MATERIAL_NOT_FOUND, materialId);
 
         if(materialRequestForUpdating.getHandlerId() == null)
             materialRequestForUpdating.setHandlerId(null);
@@ -130,14 +130,14 @@ public class MaterialServiceImpl implements MaterialService {
         if(member.getRole().equals(Roles.ROLE_USER)){
             Material materialResponse = materialRepository.getMaterialById(materialId);
             if(!Objects.equals(memberId, materialResponse.getHandlerId()))
-                throw new BadRequestException("You don't have permission to change status except you are a handler");
+                throw new ApiException(ErrorCode.MATERIAL_STATUS_NOT_HANDLER);
         }
 
         // if handlerId is thrown, check it exists or not
         if(materialRequestForUpdating.getHandlerId() != null){
             // check handler id exists or not
             if(memberRepository.getMemberByMemberId(materialRequestForUpdating.getHandlerId(), Token.getOrgIdByToken()) == null)
-                throw new NotFoundException("Handler id : " + materialRequestForUpdating.getHandlerId() + " not found");
+                throw new ApiException(ErrorCode.MEMBER_ID_NOT_FOUND, materialRequestForUpdating.getHandlerId());
         }
 
         return materialRepository.updateMaterialDataByMaterialId(materialId, materialRequestForUpdating);
@@ -152,11 +152,11 @@ public class MaterialServiceImpl implements MaterialService {
         if(member.getRole().equals(Roles.ROLE_USER)){
             Material materialResponse = materialRepository.getMaterialById(materialId);
             if(!Objects.equals(memberId, materialResponse.getHandlerId()))
-                throw new BadRequestException("You don't have permission to change status even if You are a handler");
+                throw new ApiException(ErrorCode.MATERIAL_STATUS_FORBIDDEN);
         }
 
         if(materialRepository.getMaterialById(materialId) == null)
-            throw new NotFoundException("Material id : " + materialId + " not found");
+            throw new ApiException(ErrorCode.MATERIAL_NOT_FOUND, materialId);
         materialRepository.updateMaterialStatus(materialId, status);
     }
 }

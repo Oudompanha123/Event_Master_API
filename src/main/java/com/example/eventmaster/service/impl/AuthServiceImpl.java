@@ -1,5 +1,7 @@
 package com.example.eventmaster.service.impl;
 
+import com.example.eventmaster.exception.ApiException;
+import com.example.eventmaster.exception.ErrorCode;
 import com.example.eventmaster.dto.request.authentication.AdminRequest;
 import com.example.eventmaster.dto.request.authentication.AuthRequest;
 import com.example.eventmaster.dto.request.authentication.ForgetPasswordRequest;
@@ -9,10 +11,6 @@ import com.example.eventmaster.dto.response.authentication.AuthResponse;
 import com.example.eventmaster.dto.response.authentication.RegisterResponse;
 import com.example.eventmaster.entity.OtpEntity;
 import com.example.eventmaster.entity.enums.Roles;
-import com.example.eventmaster.exception.AccountLockedException;
-import com.example.eventmaster.exception.BadRequestException;
-import com.example.eventmaster.exception.NotFoundException;
-import com.example.eventmaster.exception.UnauthorizedException;
 import com.example.eventmaster.mapper.AuthMapper;
 import com.example.eventmaster.mapper.UserMapper;
 import com.example.eventmaster.repository.MemberRepository;
@@ -63,11 +61,11 @@ public class AuthServiceImpl implements AuthService {
         // check email not duplicate
         List<String> emailList = memberRepository.getAllEmails();
         if(emailList.contains(adminRequest.getEmail()))
-            throw new BadRequestException("This email is already register");
+            throw new ApiException(ErrorCode.EMAIL_ALREADY_EXISTS);
 
         //check password and confirm password matched
         if(!adminRequest.getPassword().equals(adminRequest.getConfirmPassword())){
-            throw new BadRequestException("Password and Confirm password do not matched");
+            throw new ApiException(ErrorCode.PASSWORD_MISMATCH);
         }
 
         // validate phone
@@ -109,19 +107,19 @@ public class AuthServiceImpl implements AuthService {
         // check email not duplicate
         List<String> emailList = memberRepository.getAllEmails();
         if(emailList.contains(userRequest.getEmail()))
-            throw new BadRequestException("This email is already register");
+            throw new ApiException(ErrorCode.EMAIL_ALREADY_EXISTS);
 
         // validate phone
         Validation.validatePhoneNumber(userRequest.getPhone());
 
         //check password and confirm password matched
         if(!userRequest.getPassword().equals(userRequest.getConfirmPassword()))
-            throw new BadRequestException("Password and Confirm password do not matched");
+            throw new ApiException(ErrorCode.PASSWORD_MISMATCH);
 
         // get org_id by org_code
         Integer orgId = organizationRepository.getOrgIdByOrgCode(userRequest.getOrgCode());
         if (orgId == null){
-            throw new NotFoundException("Organization code is not found");
+            throw new ApiException(ErrorCode.ORGANIZATION_CODE_NOT_FOUND);
         }
 
         // trim string
@@ -150,26 +148,26 @@ public class AuthServiceImpl implements AuthService {
     @Override
     public String forgetPassword(String otp, String email, ForgetPasswordRequest forgetPasswordRequest) {
         if(otpRepository.findFirstByOtpCode(otp).isEmpty()) {
-            throw new NotFoundException("OTP code is not found");
+            throw new ApiException(ErrorCode.OTP_NOT_FOUND);
         }else {
             // check email have or not
             Member member = memberRepository.findByEmail(email);
             if (member == null){
-                throw new NotFoundException("Member not found");
+                throw new ApiException(ErrorCode.MEMBER_NOT_FOUND);
             }
 
             // check member's OTP or not
             if(otpRepository.findFirstByOtpCodeAndMemberIdOrderByIssuedAtDesc(otp, member.getMemberId()).isEmpty())
-                throw new BadRequestException("This OTP code is not match with your email");
+                throw new ApiException(ErrorCode.OTP_EMAIL_MISMATCH);
 
             // check verify otp code or not
             boolean isVerify = otpRepository.isVerifiedOTP(member.getMemberId());
             if(!isVerify)
-                throw new BadRequestException("OTP code is not verified");
+                throw new ApiException(ErrorCode.OTP_NOT_VERIFIED);
 
             // check password match or not
             if(!forgetPasswordRequest.getConfirmPassword().equals(forgetPasswordRequest.getPassword())){
-                throw new BadRequestException("Password and Confirm password do not matched");
+                throw new ApiException(ErrorCode.PASSWORD_MISMATCH);
             }
 
             // new password to the member
@@ -185,14 +183,14 @@ public class AuthServiceImpl implements AuthService {
     public String verifyOTP(String otp, String email) {
         // check otp code exist in table otp
         if(otpRepository.findFirstByOtpCode(otp).isEmpty())
-            throw new NotFoundException("Wrong OTP code");
+            throw new ApiException(ErrorCode.OTP_WRONG);
         // check otp is member opt or not
         Member member = memberRepository.findByEmail(email);
         if(member == null)
-            throw new NotFoundException("Email does not exist");
+            throw new ApiException(ErrorCode.EMAIL_NOT_FOUND);
         OtpEntity memberOtp = otpRepository
                 .findFirstByOtpCodeAndMemberIdOrderByIssuedAtDesc(otp, member.getMemberId())
-                .orElseThrow(() -> new NotFoundException("Wrong OTP code"));
+                .orElseThrow(() -> new ApiException(ErrorCode.OTP_WRONG));
         // check expired OTP (2 minutes long)
         // Both operands are anchored to the timeline before subtracting. A
         // LocalDateTime carries no zone, so Duration.between on two of them
@@ -211,7 +209,7 @@ public class AuthServiceImpl implements AuthService {
             return "Your account is verify successful";
         }
         else
-            throw new BadRequestException("OTP code is expired");
+            throw new ApiException(ErrorCode.OTP_EXPIRED);
     }
 
     @Override
@@ -219,7 +217,7 @@ public class AuthServiceImpl implements AuthService {
     public String resendOTP(String email, boolean passwordReset) {
         Member member = memberRepository.findByEmail(email);
         if(member == null)
-            throw new NotFoundException("Email does not exist");
+            throw new ApiException(ErrorCode.EMAIL_NOT_FOUND);
         try {
             String otp = OtpUtil.generateOtp();
             // send mail: same OTP flow, but the reset wording when it is for a forgotten password
@@ -237,7 +235,7 @@ public class AuthServiceImpl implements AuthService {
             LocalDateTime expirationDate = LocalDateTime.now().plusSeconds(60 * 2);
             otpRepository.createOTP(otp, issuedAt, expirationDate, member.getMemberId());
         } catch (MessagingException e) {
-            throw new RuntimeException("Unable to send OTP code.");
+            throw new ApiException(ErrorCode.OTP_SEND_FAILED);
         }
         return "Send new OTP code Successfully";
     }
@@ -255,10 +253,10 @@ public class AuthServiceImpl implements AuthService {
 
         Member member = memberRepository.findByEmail(email);
         if (member == null) {
-            throw failedLogin(email, "Wrong Email");
+            throw failedLogin(email, ErrorCode.WRONG_EMAIL);
         }
         if (!bCryptPasswordEncoder.matches(authRequest.getPassword(), member.getPassword())) {
-            throw failedLogin(email, "Wrong Password");
+            throw failedLogin(email, ErrorCode.WRONG_PASSWORD);
         }
         loginAttemptService.loginSucceeded(email);
 
@@ -267,12 +265,12 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
-    @Transactional(noRollbackFor = UnauthorizedException.class)
+    @Transactional(noRollbackFor = ApiException.class)
     public AuthResponse refresh(RefreshTokenRequest request) {
         RefreshTokenStore.Rotation rotation = refreshTokenStore.rotate(request.getRefreshToken());
         Member member = memberRepository.findMemberById(rotation.memberId());
         if (member == null) {
-            throw new UnauthorizedException("Refresh token is invalid or expired");
+            throw new ApiException(ErrorCode.REFRESH_TOKEN_INVALID);
         }
         // the member may have been deleted, demoted or un-approved since logging in
         checkCanLogIn(member);
@@ -298,35 +296,34 @@ public class AuthServiceImpl implements AuthService {
     }
 
     /** Records the failure; locks the account (423) on the last allowed attempt. */
-    private RuntimeException failedLogin(String email, String reason) {
+    private ApiException failedLogin(String email, ErrorCode wrong) {
         int attemptsLeft = loginAttemptService.loginFailed(email);
         if (attemptsLeft == 0) {
             return locked(loginAttemptService.lockRemaining(email).orElse(Duration.ZERO));
         }
-        return new BadRequestException(reason + " (" + attemptsLeft + (attemptsLeft == 1 ? " attempt" : " attempts") + " left)");
+        return new ApiException(wrong, attemptsLeft);
     }
 
-    private static AccountLockedException locked(Duration remaining) {
+    private static ApiException locked(Duration remaining) {
         long minutes = Math.max(1, (remaining.toSeconds() + 59) / 60);
-        return new AccountLockedException("Too many failed login attempts. Try again in " + minutes
-                + (minutes == 1 ? " minute." : " minutes."));
+        return new ApiException(ErrorCode.ACCOUNT_LOCKED, minutes);
     }
 
     /** The checks login always made before issuing a token: a known role, and verified/approved. */
     private void checkCanLogIn(Member member) {
         if (!isValidRole(member.getRole())) {
-            throw new NotFoundException("Role is invalid");
+            throw new ApiException(ErrorCode.ROLE_INVALID);
         }
         // for role admin, if didn't approved, means never verify otp
         if (member.getRole().equals(Roles.ROLE_ADMIN)) {
             if (!member.isApprove())
-                throw new BadRequestException("This account is not verified otp code");
+                throw new ApiException(ErrorCode.ADMIN_NOT_VERIFIED);
         } else if (member.getRole().equals(Roles.ROLE_USER) || member.getRole().equals(Roles.ROLE_SUB_ADMIN)) {
             if (!member.isApprove()) {
                 if (!otpRepository.isVerifiedOTP(member.getMemberId())) {
-                    throw new BadRequestException("This account is not verified yet");
+                    throw new ApiException(ErrorCode.ACCOUNT_NOT_VERIFIED);
                 } else {
-                    throw new BadRequestException("This account is not approved yet");
+                    throw new ApiException(ErrorCode.ACCOUNT_NOT_APPROVED);
                 }
             }
         }
