@@ -11,7 +11,6 @@ import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
 import io.swagger.v3.oas.annotations.info.Info;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
 import org.springframework.dao.DataAccessException;
-import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 
 @OpenAPIDefinition(info = @Info(title = "EventMaster API",
@@ -28,7 +27,6 @@ import org.springframework.scheduling.annotation.Scheduled;
 		in = SecuritySchemeIn.HEADER
 )
 @SpringBootApplication
-@EnableScheduling
 @AllArgsConstructor
 @Slf4j
 public class EventMasterApplication {

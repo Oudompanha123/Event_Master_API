@@ -3,10 +3,12 @@ package com.example.eventmaster.controller;
 import com.example.eventmaster.dto.request.authentication.AdminRequest;
 import com.example.eventmaster.dto.request.authentication.AuthRequest;
 import com.example.eventmaster.dto.request.authentication.ForgetPasswordRequest;
+import com.example.eventmaster.dto.request.authentication.RefreshTokenRequest;
 import com.example.eventmaster.dto.request.authentication.UserRequest;
 import com.example.eventmaster.dto.response.GetResponse;
 import com.example.eventmaster.dto.response.PostResponse;
 import com.example.eventmaster.dto.response.UpdateResponse;
+import com.example.eventmaster.service.AuthService;
 import com.example.eventmaster.service.MemberService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -20,26 +22,38 @@ import org.springframework.web.bind.annotation.*;
 @AllArgsConstructor
 @RequestMapping("/api/auth")
 public class AuthController {
+    private final AuthService authService;
     private final MemberService memberService;
 
     @PostMapping("/login")
-    @Operation(summary = "Login to Dashboard")
-    public ResponseEntity<?> authenticate(@RequestBody @Valid AuthRequest authRequest) throws Exception {
-        memberService.authenticate(authRequest.getEmail(), authRequest.getPassword());
-        Object loginResponse = memberService.getToken(authRequest.getEmail());
-        return GetResponse.getResponse("Login successfully", loginResponse);
+    @Operation(summary = "Login: returns an access token (15 min) and a refresh token (7 days). 5 wrong passwords lock the account for 15 minutes.")
+    public ResponseEntity<?> authenticate(@RequestBody @Valid AuthRequest authRequest) {
+        return GetResponse.getResponse("Login successfully", authService.login(authRequest));
+    }
+
+    @PostMapping("/refresh")
+    @Operation(summary = "Exchange a refresh token for a new access token and refresh token (the old refresh token stops working)")
+    public ResponseEntity<?> refresh(@RequestBody @Valid RefreshTokenRequest request) {
+        return GetResponse.getResponse("Token refreshed successfully", authService.refresh(request));
+    }
+
+    @PostMapping("/logout")
+    @Operation(summary = "Logout: revokes every refresh token of the member")
+    public ResponseEntity<?> logout(@RequestBody @Valid RefreshTokenRequest request) {
+        authService.logout(request);
+        return GetResponse.getResponse("Logout successfully", null);
     }
 
     @PostMapping("/admin-register")
     @Operation(summary = "Register for admin")
     public ResponseEntity<?> adminRegister(@RequestBody @Valid AdminRequest adminRequest){
-        return PostResponse.postResponse("Register successfully as admin", memberService.adminRegister(adminRequest));
+        return PostResponse.postResponse("Register successfully as admin", authService.adminRegister(adminRequest));
     }
 
     @PostMapping("/user-register")
     @Operation(summary = "Register for user")
     public ResponseEntity<?> userRegister(@RequestBody @Valid UserRequest userRequest){
-        return PostResponse.postResponse("Register successfully as user", memberService.userRegister(userRequest));
+        return PostResponse.postResponse("Register successfully as user", authService.userRegister(userRequest));
 
     }
     @PutMapping("/set-new-password")
@@ -52,7 +66,7 @@ public class AuthController {
             String email,
             @RequestBody @Valid ForgetPasswordRequest forgetPasswordRequest
     ){
-        return UpdateResponse.updateResponse(memberService.forgetPassword(otp, email, forgetPasswordRequest), null);
+        return UpdateResponse.updateResponse(authService.forgetPassword(otp, email, forgetPasswordRequest), null);
     }
 
     @PutMapping("/verify")
@@ -64,7 +78,7 @@ public class AuthController {
             @RequestParam @NotBlank @NotNull @Size(min = 11, max = 40) @Email(message = "Invalid email format")
             String email
     ){
-        return UpdateResponse.updateResponse(memberService.verifyOTP(otp, email), null);
+        return UpdateResponse.updateResponse(authService.verifyOTP(otp, email), null);
     }
 
     @PostMapping("/resend")
@@ -79,7 +93,7 @@ public class AuthController {
             @Pattern(regexp = "^(verify|reset)$", message = "purpose must be verify or reset")
             String purpose
     ){
-        return PostResponse.postResponse(memberService.resendOTP(email, "reset".equals(purpose)), null);
+        return PostResponse.postResponse(authService.resendOTP(email, "reset".equals(purpose)), null);
     }
 
     @GetMapping("/org/{code}")

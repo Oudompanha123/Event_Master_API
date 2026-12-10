@@ -84,8 +84,22 @@ server:
 
 jwt:
   secret: "${JWT_SECRET}"
+  # Access token: short-lived JWT sent on every request. Refresh token: long-lived, stored hashed in
+  # the refresh_token table, exchanged at /api/auth/refresh. Values in seconds.
+  access-token-ttl-seconds: "${JWT_ACCESS_TOKEN_TTL_SECONDS:900}"
+  refresh-token-ttl-seconds: "${JWT_REFRESH_TOKEN_TTL_SECONDS:604800}"
+  # A refresh token used again within this window still works: parallel requests, and the Next.js
+  # frontend, whose server components refresh without being able to save the new cookie, reuse it
+  # until the browser's next session check saves one. After the window a reused token logs the
+  # member out everywhere.
+  refresh-token-reuse-grace-seconds: "${JWT_REFRESH_TOKEN_REUSE_GRACE_SECONDS:120}"
 
 app:
+  security:
+    login:
+      # Wrong passwords allowed before the account is locked, and for how long.
+      max-attempts: "${LOGIN_MAX_ATTEMPTS:5}"
+      lock-minutes: "${LOGIN_LOCK_MINUTES:15}"
   mail:
     # Set MAIL_FAIL_OPEN=true locally to log OTPs instead of failing when SMTP is down.
     fail-open: "${MAIL_FAIL_OPEN:false}"
