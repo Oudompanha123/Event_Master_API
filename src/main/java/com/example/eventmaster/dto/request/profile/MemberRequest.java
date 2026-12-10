@@ -25,8 +25,7 @@ public class MemberRequest {
     @NotNull
     @NotBlank
     private String address;
-    @NotNull
-    @NotBlank
+    // optional: members who never uploaded a photo have none; empty keeps the current picture
     private String picture;
     private LocalDate dateOfBirth;
 }
