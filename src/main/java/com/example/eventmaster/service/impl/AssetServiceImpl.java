@@ -1,8 +1,8 @@
 package com.example.eventmaster.service.impl;
 
+import com.example.eventmaster.exception.ApiException;
+import com.example.eventmaster.exception.ErrorCode;
 
-import com.example.eventmaster.exception.BadRequestException;
-import com.example.eventmaster.exception.NotFoundException;
 import com.example.eventmaster.dto.response.Asset;
 import com.example.eventmaster.dto.request.AssetRequest;
 import com.example.eventmaster.repository.AssetRepository;
@@ -36,7 +36,7 @@ public class AssetServiceImpl implements AssetService {
     public Asset findAssetById(Integer id) {
         Asset asset = assetRepository.findAssetById(id, Token.getOrgIdByToken());
         if (asset == null) {
-            throw new NotFoundException("Asset id : " + id + " not found");
+            throw new ApiException(ErrorCode.ASSET_NOT_FOUND, id);
         }
         return asset;
     }
@@ -45,13 +45,13 @@ public class AssetServiceImpl implements AssetService {
     public Asset insertAsset(AssetRequest assetRequest) {
         // qty must be greater than 0
         if(assetRequest.getQty() == 0)
-            throw new BadRequestException("Qty must be greater than 0");
+            throw new ApiException(ErrorCode.ASSET_QTY_INVALID);
 
         // check duplicate asset name
         List<String> assetNames = assetRepository.getAllAssetNames(Token.getOrgIdByToken());
         for(String assetName : assetNames)
             if(assetName.equalsIgnoreCase(assetRequest.getAssetName()))
-                throw new BadRequestException("Duplicate asset name");
+                throw new ApiException(ErrorCode.ASSET_NAME_DUPLICATE);
         return assetRepository.insertAsset(assetRequest, Token.getOrgIdByToken());
     }
 
@@ -59,7 +59,7 @@ public class AssetServiceImpl implements AssetService {
     public void deleteAssetById(Integer assetId) {
         Asset asset = assetRepository.findAssetById(assetId, Token.getOrgIdByToken());
         if (asset == null) {
-            throw new NotFoundException("Asset id : " + assetId + " not found");
+            throw new ApiException(ErrorCode.ASSET_NOT_FOUND, assetId);
         }
         assetRepository.deleteAssetById(assetId, Token.getOrgIdByToken());
     }
@@ -68,7 +68,7 @@ public class AssetServiceImpl implements AssetService {
     public Asset updateAsset(Integer id, AssetRequest assetRequest) {
         Asset asset = assetRepository.findAssetById(id, Token.getOrgIdByToken());
         if (asset == null)
-            throw new NotFoundException("Asset id : " + id + " not found");
+            throw new ApiException(ErrorCode.ASSET_NOT_FOUND, id);
 
         // check duplicate asset name
         List<String> assetNames = assetRepository.getAllAssetNames(Token.getOrgIdByToken());
@@ -76,7 +76,7 @@ public class AssetServiceImpl implements AssetService {
             if(assetName.equalsIgnoreCase(assetRequest.getAssetName())){
                 if(asset.getAssetName().equalsIgnoreCase(assetRequest.getAssetName()))
                     break;
-                throw new BadRequestException("Duplicate asset name");
+                throw new ApiException(ErrorCode.ASSET_NAME_DUPLICATE);
             }
         }
 

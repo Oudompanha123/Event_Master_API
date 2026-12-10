@@ -1,6 +1,6 @@
 package com.example.eventmaster.util;
 
-import com.example.eventmaster.exception.BadRequestException;
+import com.example.eventmaster.exception.ApiException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -25,7 +25,7 @@ class ValidationTest {
     })
     void rejectsMalformedPhoneNumbers(String phone) {
         assertThatThrownBy(() -> Validation.validatePhoneNumber(phone))
-                .isInstanceOf(BadRequestException.class);
+                .isInstanceOf(ApiException.class);
     }
 
     @ParameterizedTest
@@ -38,7 +38,7 @@ class ValidationTest {
     @ValueSource(strings = {"notes.txt", "payload.exe", "archive.zip", "noextensionatall"})
     void rejectsExtensionsThatAreNotImages(String image) {
         assertThatThrownBy(() -> Validation.validateImage(image))
-                .isInstanceOf(BadRequestException.class);
+                .isInstanceOf(ApiException.class);
     }
 
     /**
@@ -51,6 +51,6 @@ class ValidationTest {
     @Test
     void treatsUppercaseExtensionsAsInvalid() {
         assertThatThrownBy(() -> Validation.validateImage("IMG_0001.PNG"))
-                .isInstanceOf(BadRequestException.class);
+                .isInstanceOf(ApiException.class);
     }
 }

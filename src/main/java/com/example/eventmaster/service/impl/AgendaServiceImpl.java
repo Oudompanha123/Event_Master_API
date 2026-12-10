@@ -1,7 +1,7 @@
 package com.example.eventmaster.service.impl;
 
-import com.example.eventmaster.exception.BadRequestException;
-import com.example.eventmaster.exception.NotFoundException;
+import com.example.eventmaster.exception.ApiException;
+import com.example.eventmaster.exception.ErrorCode;
 import com.example.eventmaster.dto.response.Agenda;
 import com.example.eventmaster.dto.response.AgendaResponse;
 import com.example.eventmaster.dto.response.Event;
@@ -23,12 +23,12 @@ public class AgendaServiceImpl implements AgendaService {
         // Check event id in database or not
         Event event = eventRepository.getEventById(Token.getOrgIdByToken(), eventId);
         if(event == null)
-            throw new NotFoundException("Event id : " + eventId + " not found in database");
+            throw new ApiException(ErrorCode.EVENT_NOT_FOUND, eventId);
 
         // check 1 event has only one agenda
         Integer agendaId = agendaRepository.findAgendaIdByEventId(eventId);
         if(agendaId != null)
-            throw new BadRequestException("An event has only one agenda");
+            throw new ApiException(ErrorCode.AGENDA_ALREADY_EXISTS);
 
         return agendaRepository.createAgenda(agenda, eventId);
     }
@@ -37,7 +37,7 @@ public class AgendaServiceImpl implements AgendaService {
     public AgendaResponse getAgendaByEventId(Integer eventId) {
         Integer agendaId = agendaRepository.findAgendaIdByEventId(eventId);
         if(agendaId == null)
-            throw new NotFoundException("Event id : " + eventId + " not found in database");
+            throw new ApiException(ErrorCode.EVENT_NOT_FOUND, eventId);
         return agendaRepository.getAgendaByEventId(eventId);
     }
 
@@ -45,7 +45,7 @@ public class AgendaServiceImpl implements AgendaService {
     public void deleteAgendaByEventId(Integer eventId) {
         // check event id exists or not
         if(agendaRepository.findEventIdByEventIdInAgendaTable(eventId) == null)
-            throw new NotFoundException("Event id : " + eventId + " not found in database");
+            throw new ApiException(ErrorCode.EVENT_NOT_FOUND, eventId);
 
         agendaRepository.deleteAgendaByEventId(eventId);
     }
@@ -56,7 +56,7 @@ public class AgendaServiceImpl implements AgendaService {
     public AgendaResponse updateAgendaByEventId(Agenda agenda, Integer eventId) {
         // check event id exists or not
         if(agendaRepository.findEventIdByEventIdInAgendaTable(eventId) == null)
-            throw new NotFoundException("event id : " + eventId + " not found in database");
+            throw new ApiException(ErrorCode.EVENT_NOT_FOUND, eventId);
 
         // clear data in agenda
         agendaRepository.clearDataInAgenda(eventId);

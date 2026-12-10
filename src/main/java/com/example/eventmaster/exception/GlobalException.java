@@ -15,47 +15,16 @@ import java.util.Map;
 
 @ControllerAdvice
 public class GlobalException {
-    @ExceptionHandler(NotFoundException.class)
-    public ProblemDetail handleNotFoundException(NotFoundException ex){
+    /** Every error a service throws: status, message and code all come from its {@link ErrorCode}. */
+    @ExceptionHandler(ApiException.class)
+    public ProblemDetail handleApiException(ApiException ex){
+        ErrorCode errorCode = ex.getErrorCode();
         ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
-                HttpStatus.NOT_FOUND,
+                errorCode.getStatus(),
                 ex.getMessage()
         );
-        problemDetail.setTitle("Not Found");
-        problemDetail.setProperty("dateTime", LocalDateTime.now());
-        return problemDetail;
-    }
-
-    @ExceptionHandler(AccountLockedException.class)
-    public ProblemDetail handleAccountLockedException(AccountLockedException ex){
-        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
-                HttpStatus.LOCKED,
-                ex.getMessage()
-        );
-        problemDetail.setTitle("Account Locked");
-        problemDetail.setProperty("dateTime", LocalDateTime.now());
-        return problemDetail;
-    }
-
-    @ExceptionHandler(UnauthorizedException.class)
-    public ProblemDetail handleUnauthorizedException(UnauthorizedException ex){
-        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
-                HttpStatus.UNAUTHORIZED,
-                ex.getMessage()
-        );
-        problemDetail.setTitle("Unauthorized");
-        problemDetail.setProperty("dateTime", LocalDateTime.now());
-        return problemDetail;
-    }
-
-
-    @ExceptionHandler(BadRequestException.class)
-    public ProblemDetail handleBadRequestException(BadRequestException ex){
-        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
-                HttpStatus.BAD_REQUEST,
-                ex.getMessage()
-        );
-        problemDetail.setTitle("Bad Request");
+        problemDetail.setTitle(errorCode.getStatus().getReasonPhrase());
+        problemDetail.setProperty("code", errorCode.getCode());
         problemDetail.setProperty("dateTime", LocalDateTime.now());
         return problemDetail;
     }
@@ -69,6 +38,7 @@ public class GlobalException {
         ProblemDetail problemDetail = ProblemDetail.forStatus(HttpStatus.BAD_REQUEST);
         problemDetail.setTitle("Bad Request");
 
+        problemDetail.setProperty("code", ErrorCode.VALIDATION_FAILED.getCode());
         problemDetail.setProperty("Errors", errors);
         return problemDetail;
     }
@@ -99,6 +69,7 @@ public class GlobalException {
         // Create and return ProblemDetail object
         ProblemDetail problemDetail = ProblemDetail.forStatus(HttpStatus.BAD_REQUEST);
         problemDetail.setTitle("Bad Request");
+        problemDetail.setProperty("code", ErrorCode.VALIDATION_FAILED.getCode());
         problemDetail.setProperty("Errors", errors);
 
         return problemDetail;

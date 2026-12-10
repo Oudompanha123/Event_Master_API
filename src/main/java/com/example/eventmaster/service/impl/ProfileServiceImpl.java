@@ -1,7 +1,7 @@
 package com.example.eventmaster.service.impl;
 
-import com.example.eventmaster.exception.BadRequestException;
-import com.example.eventmaster.exception.NotFoundException;
+import com.example.eventmaster.exception.ApiException;
+import com.example.eventmaster.exception.ErrorCode;
 import com.example.eventmaster.security.Member;
 import com.example.eventmaster.dto.response.Organization;
 import com.example.eventmaster.dto.request.profile.ChangePasswordRequest;
@@ -32,7 +32,7 @@ public class ProfileServiceImpl implements ProfileService {
     @Override
     public MemberProfileResponse updateProfile(Integer profileId, MemberRequest memberRequest) {
         if(memberRepository.getMemberByMemberId(profileId, Token.getOrgIdByToken()) == null)
-            throw new NotFoundException("Member id : " + profileId + " not found");
+            throw new ApiException(ErrorCode.MEMBER_ID_NOT_FOUND, profileId);
         Validation.validatePhoneNumber(memberRequest.getPhone());
         return profileRepository.updateProfile(profileId, memberRequest);
     }
@@ -45,7 +45,7 @@ public class ProfileServiceImpl implements ProfileService {
     @Override
     public Organization updateProfileOrganization(Integer orgId, OrganizationRequest organizationRequest) {
         if(memberRepository.getOrganizationById(orgId) == null)
-            throw new NotFoundException("Organization id : " + orgId + " not found");
+            throw new ApiException(ErrorCode.ORGANIZATION_NOT_FOUND);
         return profileRepository.updateProfileOrganization(orgId, organizationRequest);
     }
 
@@ -53,15 +53,15 @@ public class ProfileServiceImpl implements ProfileService {
     public String changePassword(ChangePasswordRequest changePasswordRequest) {
         Member member = memberRepository.findByEmail(Token.getEmailByToken());
         if (member == null)
-            throw new BadRequestException("Member not found");
+            throw new ApiException(ErrorCode.MEMBER_NOT_FOUND);
 
         // check old password match or not
         if(!bCryptPasswordEncoder.matches(changePasswordRequest.getOldPassword(), member.getPassword()))
-            throw new BadRequestException("Old password does not match");
+            throw new ApiException(ErrorCode.OLD_PASSWORD_MISMATCH);
 
         // check password and confirm password match or not
         if(!changePasswordRequest.getConfirmPassword().equals(changePasswordRequest.getPassword()))
-            throw new BadRequestException("Password and Confirm password do not matched");
+            throw new ApiException(ErrorCode.PASSWORD_MISMATCH);
 
         // new password to the member
         changePasswordRequest.setPassword(bCryptPasswordEncoder.encode(changePasswordRequest.getConfirmPassword()));

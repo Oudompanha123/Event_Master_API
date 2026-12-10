@@ -1,7 +1,7 @@
 package com.example.eventmaster.service.impl;
 
-import com.example.eventmaster.exception.BadRequestException;
-import com.example.eventmaster.exception.NotFoundException;
+import com.example.eventmaster.exception.ApiException;
+import com.example.eventmaster.exception.ErrorCode;
 import com.example.eventmaster.dto.response.Event;
 import com.example.eventmaster.entity.enums.Active;
 import com.example.eventmaster.dto.request.event.EventRequest;
@@ -42,7 +42,7 @@ public class EventServiceImpl implements EventService {
     public Event getEventById(Integer eventId) {
         // check event is existed or not
         if(eventRepository.getEventById(Token.getOrgIdByToken(), eventId) == null)
-            throw new NotFoundException("Event id : " + eventId + " not found");
+            throw new ApiException(ErrorCode.EVENT_NOT_FOUND, eventId);
         return eventRepository.getEventById(Token.getOrgIdByToken(), eventId);
     }
 
@@ -54,15 +54,15 @@ public class EventServiceImpl implements EventService {
         
         // start date must be later than now
         if(eventRequest.getStartDate().isBefore(LocalDateTime.now()))
-            throw new BadRequestException("Start date must be later than now");
+            throw new ApiException(ErrorCode.EVENT_START_IN_PAST);
 
         // check start date must be earlier than end date
         if(eventRequest.getStartDate().isAfter(eventRequest.getEndDate()))
-            throw new BadRequestException("Start date must be earlier than end date");
+            throw new ApiException(ErrorCode.EVENT_START_AFTER_END);
 
         // check categoryId in EventRequest has been found in database or not
         if(categoryRepository.getCategoryById(eventRequest.getCategoryId(), Token.getOrgIdByToken()) == null)
-            throw new NotFoundException("Category id : " + eventRequest.getCategoryId() + " not found");
+            throw new ApiException(ErrorCode.CATEGORY_ID_NOT_FOUND, eventRequest.getCategoryId());
 
         // set default form to event by category name
         String cateName = categoryRepository.getCategoryById(eventRequest.getCategoryId(), Token.getOrgIdByToken()).getCategoryName();
@@ -83,7 +83,7 @@ public class EventServiceImpl implements EventService {
         // check event is existed or not
         Event event = eventRepository.getEventById(Token.getOrgIdByToken(), eventId);
         if(event == null)
-            throw new NotFoundException("Event id : " + eventId + " not found");
+            throw new ApiException(ErrorCode.EVENT_NOT_FOUND, eventId);
         eventRepository.deleteEventById(Token.getOrgIdByToken(), eventId);
     }
 
@@ -92,10 +92,10 @@ public class EventServiceImpl implements EventService {
         // check event is existed or not
         Event event = eventRepository.getEventById(Token.getOrgIdByToken(), eventId);
         if(event == null)
-            throw new NotFoundException("Event id : " + eventId + " not found");
+            throw new ApiException(ErrorCode.EVENT_NOT_FOUND, eventId);
         // check categoryId in EventRequest has been found in database or not
         if(categoryRepository.getCategoryById(eventRequest.getCategoryId(), Token.getOrgIdByToken()) == null)
-            throw new NotFoundException("Category id : " + eventRequest.getCategoryId() + " not found");
+            throw new ApiException(ErrorCode.CATEGORY_ID_NOT_FOUND, eventRequest.getCategoryId());
 
         // check image format
         Validation.validateImage(eventRequest.getPoster());
@@ -108,7 +108,7 @@ public class EventServiceImpl implements EventService {
         // check event is existed or not
         Event event = eventRepository.getEventById(Token.getOrgIdByToken(), eventId);
         if(event == null)
-            throw new NotFoundException("Event id : " + eventId + " not found");
+            throw new ApiException(ErrorCode.EVENT_NOT_FOUND, eventId);
         // casting active enum to boolean. (close = false and open = true)
         boolean isOpen = active == Active.open;
         eventRepository.updateActiveById(eventId, Token.getOrgIdByToken(), isOpen);
@@ -138,7 +138,7 @@ public class EventServiceImpl implements EventService {
         // check event id in database or not
         Event event = eventRepository.getEventById(Token.getOrgIdByToken(), eventId);
         if(event == null)
-            throw new NotFoundException("Event id : " + eventId + " not found");
+            throw new ApiException(ErrorCode.EVENT_NOT_FOUND, eventId);
 
         // clear all registration form data
         eventRepository.clearRegistrationFormById(eventId, Token.getOrgIdByToken());

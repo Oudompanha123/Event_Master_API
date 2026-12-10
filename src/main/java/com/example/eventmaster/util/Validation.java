@@ -1,18 +1,19 @@
 package com.example.eventmaster.util;
 
-import com.example.eventmaster.exception.BadRequestException;
+import com.example.eventmaster.exception.ApiException;
+import com.example.eventmaster.exception.ErrorCode;
 
 public class Validation {
     public static void validatePhoneNumber(String phoneNumber){
         if(!phoneNumber.startsWith("0"))
-            throw new BadRequestException("Phone number must start with number 0");
+            throw new ApiException(ErrorCode.PHONE_MUST_START_WITH_ZERO);
         else if (phoneNumber.length() < 9)
-            throw new BadRequestException("length of phone number must be more than 8 and less than 12");
+            throw new ApiException(ErrorCode.PHONE_LENGTH_INVALID);
         if(phoneNumber.length() > 11)
-            throw new BadRequestException("length of phone number must be more than 8 and less than 12");
+            throw new ApiException(ErrorCode.PHONE_LENGTH_INVALID);
         for (char digit : phoneNumber.toCharArray())
             if (!Character.isDigit(digit))
-                throw new BadRequestException("Phone number must be number");
+                throw new ApiException(ErrorCode.PHONE_MUST_BE_NUMBER);
     }
 
     public static void validateImage(String image){
@@ -28,6 +29,6 @@ public class Validation {
             }
         }
         if(!isValid)
-            throw new BadRequestException("Invalid image format");
+            throw new ApiException(ErrorCode.IMAGE_FORMAT_INVALID);
     }
 }

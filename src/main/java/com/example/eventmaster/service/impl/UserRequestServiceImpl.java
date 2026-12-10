@@ -1,6 +1,7 @@
 package com.example.eventmaster.service.impl;
 
-import com.example.eventmaster.exception.NotFoundException;
+import com.example.eventmaster.exception.ApiException;
+import com.example.eventmaster.exception.ErrorCode;
 import com.example.eventmaster.security.Member;
 import com.example.eventmaster.dto.response.member.NotificationResponse;
 import com.example.eventmaster.repository.UserRequestRepository;
@@ -28,7 +29,7 @@ public class UserRequestServiceImpl implements UserRequestService {
     public Boolean approveMember(Integer memberId) {
         Member member = userRequestRepository.getMemberByMemberId(memberId, Token.getOrgIdByToken());
         if(member == null)
-            throw new NotFoundException("Member not found");
+            throw new ApiException(ErrorCode.MEMBER_NOT_FOUND);
         // send mail to user
         try {
             emailingService.approveMail(member.getEmail());
@@ -42,7 +43,7 @@ public class UserRequestServiceImpl implements UserRequestService {
     public void rejectMemberById(Integer memberId) {
         Member member = userRequestRepository.getMemberByMemberId(memberId, Token.getOrgIdByToken());
         if(member == null)
-            throw new NotFoundException("Member not found");
+            throw new ApiException(ErrorCode.MEMBER_NOT_FOUND);
 
         userRequestRepository.rejectMemberById(memberId, Token.getOrgIdByToken());
     }
