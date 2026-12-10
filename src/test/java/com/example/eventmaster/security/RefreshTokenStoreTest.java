@@ -10,6 +10,10 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
 import java.time.Instant;
+import io.jsonwebtoken.Claims;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -29,11 +33,15 @@ import static org.mockito.Mockito.when;
  */
 class RefreshTokenStoreTest {
     private static final int MEMBER_ID = 7;
+    private static final String EMAIL = "organiser@example.com";
+    private static final String SECRET =
+            Base64.getEncoder().encodeToString("unit-test-signing-key-at-least-32-bytes".getBytes());
 
     private final Map<String, RefreshTokenEntity> byHash = new HashMap<>();
     private RefreshTokenRepository repository;
     private MutableClock clock;
     private RefreshTokenStore store;
+    private JwtTokenProvider jwtTokenProvider;
 
     @BeforeEach
     void setUp() {
@@ -55,13 +63,16 @@ class RefreshTokenStoreTest {
             }
             return n;
         });
-        clock = new MutableClock(Instant.parse("2026-12-10T10:00:00Z"));
-        store = new RefreshTokenStore(repository, null, Duration.ofDays(7), Duration.ofSeconds(60), clock);
+        // starts at the real time: the JWT's own exp is checked against the real clock
+        clock = new MutableClock(Instant.now());
+        jwtTokenProvider = new JwtTokenProvider();
+        ReflectionTestUtils.setField(jwtTokenProvider, "secret", SECRET);
+        store = new RefreshTokenStore(repository, jwtTokenProvider, null, Duration.ofDays(7), Duration.ofSeconds(60), clock);
     }
 
     @Test
     void storesOnlyTheHashOfTheToken() {
-        RefreshTokenStore.IssuedRefreshToken issued = store.issue(MEMBER_ID);
+        RefreshTokenStore.IssuedRefreshToken issued = store.issue(MEMBER_ID, EMAIL);
 
         assertThat(byHash).hasSize(1).doesNotContainKey(issued.token());
         assertThat(byHash).containsKey(RefreshTokenStore.hash(issued.token()));
@@ -70,7 +81,7 @@ class RefreshTokenStoreTest {
 
     @Test
     void rotationReturnsANewTokenAndRetiresTheOldOne() {
-        String first = store.issue(MEMBER_ID).token();
+        String first = store.issue(MEMBER_ID, EMAIL).token();
 
         RefreshTokenStore.Rotation rotation = store.rotate(first);
 
@@ -83,7 +94,7 @@ class RefreshTokenStoreTest {
 
     @Test
     void parallelRefreshWithTheSameTokenWithinTheGracePeriodIsAllowed() {
-        String first = store.issue(MEMBER_ID).token();
+        String first = store.issue(MEMBER_ID, EMAIL).token();
         store.rotate(first);
         clock.advance(Duration.ofSeconds(30));
 
@@ -92,7 +103,7 @@ class RefreshTokenStoreTest {
 
     @Test
     void reuseAfterTheGracePeriodRevokesEveryTokenOfTheMember() {
-        String first = store.issue(MEMBER_ID).token();
+        String first = store.issue(MEMBER_ID, EMAIL).token();
         String second = store.rotate(first).next().token();
         clock.advance(Duration.ofMinutes(5));
 
@@ -104,7 +115,7 @@ class RefreshTokenStoreTest {
 
     @Test
     void expiredTokenIsRejected() {
-        String token = store.issue(MEMBER_ID).token();
+        String token = store.issue(MEMBER_ID, EMAIL).token();
         clock.advance(Duration.ofDays(7));
 
         assertThatThrownBy(() -> store.rotate(token)).isInstanceOf(UnauthorizedException.class);
@@ -116,9 +127,56 @@ class RefreshTokenStoreTest {
     }
 
     @Test
+    void refreshTokenIsAJwtWithTheRefreshClaims() {
+        String token = store.issue(MEMBER_ID, EMAIL).token();
+
+        Claims claims = jwtTokenProvider.parseRefreshToken(token);
+        assertThat(claims.getIssuer()).isEqualTo("event-master-api");
+        assertThat(claims.getSubject()).isEqualTo(EMAIL);
+        assertThat(claims.getId()).isNotBlank();
+        assertThat(claims.getIssuedAt()).isNotNull();
+        assertThat(claims.getExpiration()).isAfter(claims.getIssuedAt());
+        assertThat(claims.get("typ", String.class)).isEqualTo("refresh");
+        // nothing else: no role or organization in a refresh token
+        assertThat(claims.keySet()).containsExactlyInAnyOrder("iss", "sub", "jti", "iat", "exp", "typ");
+    }
+
+    @Test
+    void eachTokenHasItsOwnJti() {
+        String a = store.issue(MEMBER_ID, EMAIL).token();
+        String b = store.issue(MEMBER_ID, EMAIL).token();
+        assertThat(jwtTokenProvider.parseRefreshToken(a).getId()).isNotEqualTo(jwtTokenProvider.parseRefreshToken(b).getId());
+    }
+
+    @Test
+    void rotationKeepsTheSubject() {
+        String first = store.issue(MEMBER_ID, EMAIL).token();
+        String next = store.rotate(first).next().token();
+        assertThat(jwtTokenProvider.parseRefreshToken(next).getSubject()).isEqualTo(EMAIL);
+    }
+
+    @Test
+    void accessTokenCannotBeUsedAsARefreshToken() {
+        com.example.eventmaster.security.Member member = new com.example.eventmaster.security.Member();
+        member.setMemberId(MEMBER_ID);
+        member.setEmail(EMAIL);
+        member.setRole(com.example.eventmaster.entity.enums.Roles.ROLE_ADMIN);
+        member.setOrganization(new com.example.eventmaster.dto.response.Organization(3, "Org", "ABC123", null, null));
+        String access = jwtTokenProvider.generateAccessToken(member);
+
+        assertThatThrownBy(() -> store.rotate(access)).isInstanceOf(UnauthorizedException.class);
+    }
+
+    @Test
+    void validlySignedRefreshTokenThatWasNeverIssuedIsRejected() {
+        String forged = jwtTokenProvider.generateRefreshToken(EMAIL, "never-issued", Instant.now(), Instant.now().plusSeconds(600));
+        assertThatThrownBy(() -> store.rotate(forged)).isInstanceOf(UnauthorizedException.class);
+    }
+
+    @Test
     void logoutRevokesEveryTokenOfTheMember() {
-        String a = store.issue(MEMBER_ID).token();
-        String b = store.issue(MEMBER_ID).token();
+        String a = store.issue(MEMBER_ID, EMAIL).token();
+        String b = store.issue(MEMBER_ID, EMAIL).token();
 
         assertThat(store.revokeAllFor(MEMBER_ID)).isEqualTo(2);
 

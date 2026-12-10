@@ -7,12 +7,13 @@ import com.example.eventmaster.repository.RefreshTokenRepository;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Base64;
 import java.util.HexFormat;
+import java.util.UUID;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -26,7 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Issues, rotates and revokes refresh tokens.
  *
- * <p>A refresh token is 32 random bytes (Base64url); only its SHA-256 hash is stored. Each token
+ * <p>A refresh token is a JWT signed by {@link JwtTokenProvider} ({@code typ=refresh}, with a
+ * random {@code jti}); only its SHA-256 hash is stored, so the database can revoke it. Each token
  * works once: {@link #rotate} revokes it and issues the next one. Presenting a token that was
  * already exchanged means it was copied, so every token of that member is revoked (they have to
  * log in again). A short grace period lets two requests that refresh at the same moment with
@@ -35,9 +37,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Slf4j
 @Component
 public class RefreshTokenStore {
-    private static final SecureRandom RANDOM = new SecureRandom();
-
     private final RefreshTokenRepository repository;
+    private final JwtTokenProvider jwtTokenProvider;
     private final JdbcTemplate jdbcTemplate;
     private final Duration ttl;
     private final Duration reuseGrace;
@@ -53,15 +54,17 @@ public class RefreshTokenStore {
 
     @Autowired
     public RefreshTokenStore(RefreshTokenRepository repository,
+                             JwtTokenProvider jwtTokenProvider,
                              JdbcTemplate jdbcTemplate,
                              @Value("${jwt.refresh-token-ttl-seconds:604800}") long ttlSeconds,
                              @Value("${jwt.refresh-token-reuse-grace-seconds:120}") long reuseGraceSeconds) {
-        this(repository, jdbcTemplate, Duration.ofSeconds(ttlSeconds), Duration.ofSeconds(reuseGraceSeconds), Clock.systemUTC());
+        this(repository, jwtTokenProvider, jdbcTemplate, Duration.ofSeconds(ttlSeconds), Duration.ofSeconds(reuseGraceSeconds), Clock.systemUTC());
     }
 
-    RefreshTokenStore(RefreshTokenRepository repository, JdbcTemplate jdbcTemplate,
+    RefreshTokenStore(RefreshTokenRepository repository, JwtTokenProvider jwtTokenProvider, JdbcTemplate jdbcTemplate,
                       Duration ttl, Duration reuseGrace, Clock clock) {
         this.repository = repository;
+        this.jwtTokenProvider = jwtTokenProvider;
         this.jdbcTemplate = jdbcTemplate;
         this.ttl = ttl;
         this.reuseGrace = reuseGrace;
@@ -99,12 +102,10 @@ public class RefreshTokenStore {
     }
 
     @Transactional
-    public IssuedRefreshToken issue(Integer memberId) {
-        byte[] bytes = new byte[32];
-        RANDOM.nextBytes(bytes);
-        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    public IssuedRefreshToken issue(Integer memberId, String email) {
         Instant now = clock.instant();
         Instant expiresAt = now.plus(ttl);
+        String token = jwtTokenProvider.generateRefreshToken(email, UUID.randomUUID().toString(), now, expiresAt);
         repository.save(RefreshTokenEntity.builder()
                 .memberId(memberId)
                 .tokenHash(hash(token))
@@ -120,6 +121,13 @@ public class RefreshTokenStore {
      */
     @Transactional(noRollbackFor = UnauthorizedException.class)
     public Rotation rotate(String token) {
+        // signature, expiry and typ=refresh first: a forged or wrong-kind token never reaches the database
+        Claims claims;
+        try {
+            claims = jwtTokenProvider.parseRefreshToken(token);
+        } catch (JwtException | IllegalArgumentException e) {
+            throw invalid();
+        }
         RefreshTokenEntity current = repository.findByTokenHash(hash(token))
                 .orElseThrow(RefreshTokenStore::invalid);
         Instant now = clock.instant();
@@ -143,7 +151,7 @@ public class RefreshTokenStore {
             current.setRevokeReason(RevokeReason.ROTATED);
             repository.save(current);
         }
-        return new Rotation(current.getMemberId(), issue(current.getMemberId()));
+        return new Rotation(current.getMemberId(), issue(current.getMemberId(), claims.getSubject()));
     }
 
     /** Member the token was issued to, whatever its state; null when unknown. */
