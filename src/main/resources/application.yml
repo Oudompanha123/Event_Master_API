@@ -84,6 +84,8 @@ server:
 
 jwt:
   secret: "${JWT_SECRET}"
+  # "iss" claim of the access and refresh tokens
+  issuer: "${JWT_ISSUER:event-master-api}"
   # Access token: short-lived JWT sent on every request. Refresh token: long-lived, stored hashed in
   # the refresh_token table, exchanged at /api/auth/refresh. Values in seconds.
   access-token-ttl-seconds: "${JWT_ACCESS_TOKEN_TTL_SECONDS:900}"
