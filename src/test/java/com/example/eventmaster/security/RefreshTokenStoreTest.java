@@ -2,7 +2,7 @@ package com.example.eventmaster.security;
 
 import com.example.eventmaster.entity.RefreshTokenEntity;
 import com.example.eventmaster.entity.RefreshTokenEntity.RevokeReason;
-import com.example.eventmaster.exception.UnauthorizedException;
+import com.example.eventmaster.exception.ApiException;
 import com.example.eventmaster.repository.RefreshTokenRepository;
 import com.example.eventmaster.security.LoginAttemptServiceTest.MutableClock;
 import org.junit.jupiter.api.BeforeEach;
@@ -107,10 +107,10 @@ class RefreshTokenStoreTest {
         String second = store.rotate(first).next().token();
         clock.advance(Duration.ofMinutes(5));
 
-        assertThatThrownBy(() -> store.rotate(first)).isInstanceOf(UnauthorizedException.class);
+        assertThatThrownBy(() -> store.rotate(first)).isInstanceOf(ApiException.class);
         verify(repository).revokeAllForMember(eq(MEMBER_ID), eq(RevokeReason.REUSE), any());
         // the legitimate holder's newer token is gone too: everyone logs in again
-        assertThatThrownBy(() -> store.rotate(second)).isInstanceOf(UnauthorizedException.class);
+        assertThatThrownBy(() -> store.rotate(second)).isInstanceOf(ApiException.class);
     }
 
     @Test
@@ -118,12 +118,12 @@ class RefreshTokenStoreTest {
         String token = store.issue(MEMBER_ID, EMAIL).token();
         clock.advance(Duration.ofDays(7));
 
-        assertThatThrownBy(() -> store.rotate(token)).isInstanceOf(UnauthorizedException.class);
+        assertThatThrownBy(() -> store.rotate(token)).isInstanceOf(ApiException.class);
     }
 
     @Test
     void unknownTokenIsRejected() {
-        assertThatThrownBy(() -> store.rotate("not-a-real-token")).isInstanceOf(UnauthorizedException.class);
+        assertThatThrownBy(() -> store.rotate("not-a-real-token")).isInstanceOf(ApiException.class);
     }
 
     @Test
@@ -164,13 +164,13 @@ class RefreshTokenStoreTest {
         member.setOrganization(new com.example.eventmaster.dto.response.Organization(3, "Org", "ABC123", null, null));
         String access = jwtTokenProvider.generateAccessToken(member);
 
-        assertThatThrownBy(() -> store.rotate(access)).isInstanceOf(UnauthorizedException.class);
+        assertThatThrownBy(() -> store.rotate(access)).isInstanceOf(ApiException.class);
     }
 
     @Test
     void validlySignedRefreshTokenThatWasNeverIssuedIsRejected() {
         String forged = jwtTokenProvider.generateRefreshToken(EMAIL, "never-issued", Instant.now(), Instant.now().plusSeconds(600));
-        assertThatThrownBy(() -> store.rotate(forged)).isInstanceOf(UnauthorizedException.class);
+        assertThatThrownBy(() -> store.rotate(forged)).isInstanceOf(ApiException.class);
     }
 
     @Test
@@ -180,7 +180,7 @@ class RefreshTokenStoreTest {
 
         assertThat(store.revokeAllFor(MEMBER_ID)).isEqualTo(2);
 
-        assertThatThrownBy(() -> store.rotate(a)).isInstanceOf(UnauthorizedException.class);
-        assertThatThrownBy(() -> store.rotate(b)).isInstanceOf(UnauthorizedException.class);
+        assertThatThrownBy(() -> store.rotate(a)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> store.rotate(b)).isInstanceOf(ApiException.class);
     }
 }

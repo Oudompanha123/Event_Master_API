@@ -1,8 +1,9 @@
 package com.example.eventmaster.security;
 
+import com.example.eventmaster.exception.ApiException;
+import com.example.eventmaster.exception.ErrorCode;
 import com.example.eventmaster.entity.RefreshTokenEntity;
 import com.example.eventmaster.entity.RefreshTokenEntity.RevokeReason;
-import com.example.eventmaster.exception.UnauthorizedException;
 import com.example.eventmaster.repository.RefreshTokenRepository;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -116,10 +117,10 @@ public class RefreshTokenStore {
     }
 
     /**
-     * Exchanges a refresh token for a new one. Throws {@link UnauthorizedException} when the
+     * Exchanges a refresh token for a new one. Throws {@link ApiException} ({@link ErrorCode#REFRESH_TOKEN_INVALID}) when the
      * token is unknown, expired, logged out, or reused after the grace period.
      */
-    @Transactional(noRollbackFor = UnauthorizedException.class)
+    @Transactional(noRollbackFor = ApiException.class)
     public Rotation rotate(String token) {
         // signature, expiry and typ=refresh first: a forged or wrong-kind token never reaches the database
         Claims claims;
@@ -171,8 +172,8 @@ public class RefreshTokenStore {
         return repository.deleteExpired(clock.instant());
     }
 
-    private static UnauthorizedException invalid() {
-        return new UnauthorizedException("Refresh token is invalid or expired");
+    private static ApiException invalid() {
+        return new ApiException(ErrorCode.REFRESH_TOKEN_INVALID);
     }
 
     static String hash(String token) {

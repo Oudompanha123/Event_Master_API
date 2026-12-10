@@ -1,8 +1,8 @@
 package com.example.eventmaster.service.impl;
 
+import com.example.eventmaster.exception.ApiException;
+import com.example.eventmaster.exception.ErrorCode;
 
-import com.example.eventmaster.exception.BadRequestException;
-import com.example.eventmaster.exception.NotFoundException;
 import com.example.eventmaster.dto.response.Category;
 import com.example.eventmaster.repository.CategoryRepository;
 import com.example.eventmaster.service.CategoryService;
@@ -32,7 +32,7 @@ public class CategoryServiceImpl implements CategoryService {
         List<String> categoryNameList = categoryRepository.getAllCategoryName(Token.getOrgIdByToken());
         for(String cateName : categoryNameList)
             if(cateName.equalsIgnoreCase(categoryName))
-                throw new BadRequestException("Duplicate category name");
+                throw new ApiException(ErrorCode.CATEGORY_NAME_DUPLICATE);
         return categoryRepository.createCategory(categoryName,
                 Token.getOrgIdByToken(), Token.getMemberIdByToken());
     }
@@ -41,10 +41,10 @@ public class CategoryServiceImpl implements CategoryService {
     public void deleteCategoryById(Integer categoryId) {
         // check category exists or not
         if(categoryRepository.getCategoryById(categoryId, Token.getOrgIdByToken()) == null)
-            throw new NotFoundException("Cannot find this category");
+            throw new ApiException(ErrorCode.CATEGORY_NOT_FOUND);
         // check category is used in event or not. If it uses, cannot delete
         if(categoryRepository.countCategoryUseInEvent(Token.getOrgIdByToken(), categoryId) > 0)
-            throw new BadRequestException("Cannot delete this category because it is using in event table");
+            throw new ApiException(ErrorCode.CATEGORY_IN_USE);
 
         categoryRepository.deleteCategory(categoryId);
     }
@@ -54,12 +54,12 @@ public class CategoryServiceImpl implements CategoryService {
         categoryName = categoryName.trim();
         // check category exists or not
         if(categoryRepository.getCategoryById(categoryId, Token.getOrgIdByToken()) == null)
-            throw new NotFoundException("Cannot find this category");
+            throw new ApiException(ErrorCode.CATEGORY_NOT_FOUND);
         // check category name not duplicate
         List<String> categoryNameList = categoryRepository.getAllCategoryName(Token.getOrgIdByToken());
         for(String cateName : categoryNameList)
             if(cateName.equalsIgnoreCase(categoryName))
-                throw new BadRequestException("Duplicate category name");
+                throw new ApiException(ErrorCode.CATEGORY_NAME_DUPLICATE);
         return categoryRepository.updateCategoryById(categoryId, categoryName);
     }
 
@@ -71,7 +71,7 @@ public class CategoryServiceImpl implements CategoryService {
     @Override
     public Category getCategoryByCategoryName(String cateName) {
         if(categoryRepository.getCategoryByName(cateName, Token.getOrgIdByToken()) == null)
-            throw new NotFoundException("Cannot find this category");
+            throw new ApiException(ErrorCode.CATEGORY_NOT_FOUND);
 
         return categoryRepository.getCategoryByName(cateName, Token.getOrgIdByToken());
     }

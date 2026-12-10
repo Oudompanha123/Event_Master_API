@@ -1,6 +1,7 @@
 package com.example.eventmaster.service.impl;
 
-import com.example.eventmaster.exception.BadRequestException;
+import com.example.eventmaster.exception.ApiException;
+import com.example.eventmaster.exception.ErrorCode;
 import com.example.eventmaster.service.FileService;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
@@ -30,7 +31,7 @@ public class FileServiceImpl implements FileService {
             case "image/jpg" -> UUID.randomUUID() + ".jpg";
             case "image/webp" -> UUID.randomUUID() + ".webp";
             case "application/pdf" -> UUID.randomUUID() + ".pdf";
-            default -> throw new BadRequestException("File format not supported");
+            default -> throw new ApiException(ErrorCode.FILE_FORMAT_NOT_SUPPORTED);
         };
 
         if (!Files.exists(path))

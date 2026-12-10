@@ -1,6 +1,7 @@
 package com.example.eventmaster.service.impl;
 
-import com.example.eventmaster.exception.NotFoundException;
+import com.example.eventmaster.exception.ApiException;
+import com.example.eventmaster.exception.ErrorCode;
 import com.example.eventmaster.dto.response.Attendee;
 import com.example.eventmaster.dto.request.AttendeeRequest;
 import com.example.eventmaster.repository.AttendeeRepository;
@@ -21,7 +22,7 @@ public class AttendeeServiceImpl implements AttendeeService {
     public Attendee createAttendee(AttendeeRequest attendeeRequest) {
         // check event id exist or not
         if(eventRepository.getEventByIdNoOrgId(attendeeRequest.getEventId()) == null){
-            throw new NotFoundException("Event id : " + attendeeRequest.getEventId() + " not found");
+            throw new ApiException(ErrorCode.EVENT_NOT_FOUND, attendeeRequest.getEventId());
         }
         return attendeeRepository.createAttendee(attendeeRequest);
     }
@@ -29,7 +30,7 @@ public class AttendeeServiceImpl implements AttendeeService {
     @Override
     public Integer getTotalAttendeeRecord(Integer eventId) {
         if(attendeeRepository.getTotalAttendeeRecord(eventId) == 0)
-            throw new NotFoundException("Attendee is not found in database");
+            throw new ApiException(ErrorCode.ATTENDEE_NOT_FOUND);
         return attendeeRepository.getTotalAttendeeRecord(eventId);
     }
 
@@ -37,7 +38,7 @@ public class AttendeeServiceImpl implements AttendeeService {
     public List<Attendee> getAttendeesByEventId(Integer eventId, Integer offset, Integer limit) {
         // check event id exist or not
         if(eventRepository.getEventById(Token.getOrgIdByToken(), eventId) == null)
-            throw new NotFoundException("Event id : " + eventId + " not found");
+            throw new ApiException(ErrorCode.EVENT_NOT_FOUND, eventId);
         offset = (offset - 1) * limit;
         return attendeeRepository.getAttendeesByEventId(eventId, offset, limit);
     }
@@ -45,7 +46,7 @@ public class AttendeeServiceImpl implements AttendeeService {
     @Override
     public void deleteAttendeeById(Integer attendeeId) {
         if(attendeeRepository.getAttendeeByAttendeeId(attendeeId) == null)
-            throw new NotFoundException("Attendee id : " + attendeeId + " not found in database");
+            throw new ApiException(ErrorCode.ATTENDEE_ID_NOT_FOUND, attendeeId);
         attendeeRepository.deleteAttendeeById(attendeeId);
     }
 
@@ -57,9 +58,9 @@ public class AttendeeServiceImpl implements AttendeeService {
             return getTotalAttendeeRecord(eventId);
 
         if(eventRepository.getEventById(Token.getOrgIdByToken(), eventId) == null)
-            throw new NotFoundException("Event id : " + eventId + " not found");
+            throw new ApiException(ErrorCode.EVENT_NOT_FOUND, eventId);
         if(attendeeRepository.getTotalAttendeeRecordsFromSearch(eventId, attendeeNameOrPhone) == 0)
-            throw new NotFoundException("Attendee is not found in database");
+            throw new ApiException(ErrorCode.ATTENDEE_NOT_FOUND);
         return attendeeRepository.getTotalAttendeeRecordsFromSearch(eventId, attendeeNameOrPhone.trim());
     }
 
