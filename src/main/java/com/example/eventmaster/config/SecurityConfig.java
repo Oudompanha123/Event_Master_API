@@ -3,8 +3,7 @@ package com.example.eventmaster.config;
 
 import com.example.eventmaster.security.CustomAccessDeniedHandler;
 import com.example.eventmaster.security.CustomAuthenticationEntryPoint;
-import com.example.eventmaster.security.JwtAuthEntrypoint;
-import com.example.eventmaster.security.JwtAuthFilter;
+import com.example.eventmaster.security.JwtAuthenticationFilter;
 import lombok.AllArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -13,6 +12,7 @@ import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import static org.springframework.security.config.Customizer.withDefaults;
@@ -20,8 +20,8 @@ import static org.springframework.security.config.Customizer.withDefaults;
 @Configuration
 @AllArgsConstructor
 public class SecurityConfig{
-    private final JwtAuthFilter jwtAuthFilter;
-    private final JwtAuthEntrypoint jwtAuthEntrypoint;
+    private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final CustomAuthenticationEntryPoint customAuthenticationEntryPoint;
     private final CustomAccessDeniedHandler customAccessDeniedHandler;
 
     @Bean
@@ -112,10 +112,12 @@ public class SecurityConfig{
                         .requestMatchers(HttpMethod.GET, "/api/materials/supporters/{materialId}").hasAnyRole("ADMIN", "SUB_ADMIN")
 
                         .anyRequest().authenticated())
-                    .exceptionHandling(ex -> ex.authenticationEntryPoint(jwtAuthEntrypoint))
-                    .exceptionHandling(e->e.accessDeniedHandler(customAccessDeniedHandler)
-                        .authenticationEntryPoint(new CustomAuthenticationEntryPoint())
-                    )
-                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
+                // stateless: every request carries its own access token
+                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                // 401 without a valid access token (the client then refreshes), 403 for a wrong role
+                .exceptionHandling(e -> e
+                        .authenticationEntryPoint(customAuthenticationEntryPoint)
+                        .accessDeniedHandler(customAccessDeniedHandler))
+                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }}

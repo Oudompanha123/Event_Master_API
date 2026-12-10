@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * <p>This is the code that decides who a request is authenticated as, and it had
  * no coverage at all.
  */
-class JwtServiceTest {
+class JwtTokenProviderTest {
 
     // Any Base64 value that decodes to at least the 32 bytes HS256 needs. What
     // these tests care about is that the key decides whether a token verifies,
@@ -30,14 +30,14 @@ class JwtServiceTest {
     private static final String OTHER_SECRET =
             Base64.getEncoder().encodeToString("a-different-key-of-a-comparable-length!".getBytes());
 
-    private JwtService jwtService;
+    private JwtTokenProvider jwtTokenProvider;
     private Member member;
 
     @BeforeEach
     void setUp() {
-        jwtService = new JwtService();
+        jwtTokenProvider = new JwtTokenProvider();
         // The key is @Value-injected from JWT_SECRET, so a unit test has to place it.
-        ReflectionTestUtils.setField(jwtService, "secret", SECRET);
+        ReflectionTestUtils.setField(jwtTokenProvider, "secret", SECRET);
 
         member = new Member();
         member.setMemberId(7);
@@ -48,16 +48,16 @@ class JwtServiceTest {
 
     @Test
     void generatedTokenCarriesTheMemberAsSubjectAndClaims() {
-        String token = jwtService.generateToken(member);
+        String token = jwtTokenProvider.generateAccessToken(member);
 
         // Held in typed locals rather than inlined: extractClaim is generic, and
         // feeding it straight to the overloaded assertThat leaves T uninferable.
-        Integer memberId = jwtService.extractClaim(token, c -> c.get("memberId", Integer.class));
-        Integer orgId = jwtService.extractClaim(token, c -> c.get("orgId", Integer.class));
-        String role = jwtService.extractClaim(token, c -> c.get("role", String.class));
+        Integer memberId = jwtTokenProvider.extractClaim(token, c -> c.get("memberId", Integer.class));
+        Integer orgId = jwtTokenProvider.extractClaim(token, c -> c.get("orgId", Integer.class));
+        String role = jwtTokenProvider.extractClaim(token, c -> c.get("role", String.class));
 
         // getUsername() is the email, so that is what lands in 'sub'.
-        assertThat(jwtService.extractUsername(token)).isEqualTo("organiser@example.com");
+        assertThat(jwtTokenProvider.extractUsername(token)).isEqualTo("organiser@example.com");
         assertThat(memberId).isEqualTo(7);
         assertThat(orgId).isEqualTo(3);
         assertThat(role).isEqualTo("ROLE_ADMIN");
@@ -65,20 +65,20 @@ class JwtServiceTest {
 
     @Test
     void validatesATokenForTheMemberItWasIssuedTo() {
-        String token = jwtService.generateToken(member);
+        String token = jwtTokenProvider.generateAccessToken(member);
 
-        assertThat(jwtService.validateToken(token, member)).isTrue();
+        assertThat(jwtTokenProvider.validateToken(token, member)).isTrue();
     }
 
     @Test
     void rejectsATokenPresentedByADifferentMember() {
-        String token = jwtService.generateToken(member);
+        String token = jwtTokenProvider.generateAccessToken(member);
 
         Member someoneElse = new Member();
         someoneElse.setEmail("attendee@example.com");
         someoneElse.setRole(Roles.ROLE_USER);
 
-        assertThat(jwtService.validateToken(token, someoneElse)).isFalse();
+        assertThat(jwtTokenProvider.validateToken(token, someoneElse)).isFalse();
     }
 
     /**
@@ -89,20 +89,44 @@ class JwtServiceTest {
      */
     @Test
     void rejectsATokenSignedWithADifferentKey() {
-        JwtService otherIssuer = new JwtService();
+        JwtTokenProvider otherIssuer = new JwtTokenProvider();
         ReflectionTestUtils.setField(otherIssuer, "secret", OTHER_SECRET);
-        String forged = otherIssuer.generateToken(member);
+        String forged = otherIssuer.generateAccessToken(member);
 
-        assertThatThrownBy(() -> jwtService.extractUsername(forged))
+        assertThatThrownBy(() -> jwtTokenProvider.extractUsername(forged))
                 .isInstanceOf(SignatureException.class);
     }
 
     @Test
-    void tokenExpiresAfterTheConfiguredValidity() {
-        Date expiry = jwtService.extractExpirationDate(jwtService.generateToken(member));
+    void accessTokenExpiresAfterTheConfiguredValidity() {
+        Date expiry = jwtTokenProvider.extractExpirationDate(jwtTokenProvider.generateAccessToken(member));
 
         long secondsFromNow = (expiry.getTime() - System.currentTimeMillis()) / 1000;
         assertThat(secondsFromNow)
-                .isBetween(JwtService.JWT_TOKEN_VALIDITY - 60, JwtService.JWT_TOKEN_VALIDITY);
+                .isBetween(jwtTokenProvider.getAccessTokenTtlSeconds() - 60, jwtTokenProvider.getAccessTokenTtlSeconds());
+    }
+
+    @Test
+    void accessTokenIsShortLivedByDefault() {
+        assertThat(jwtTokenProvider.getAccessTokenTtlSeconds()).isEqualTo(15 * 60);
+    }
+
+    /**
+     * Only tokens issued as access tokens may authenticate a request. A token signed with the same
+     * key but without typ=access (for example one minted by an older version, or for another
+     * purpose) must not be accepted.
+     */
+    @Test
+    void acceptsOnlyAccessTokens() {
+        String access = jwtTokenProvider.generateAccessToken(member);
+        assertThat(jwtTokenProvider.isAccessToken(access)).isTrue();
+
+        String untyped = io.jsonwebtoken.Jwts.builder()
+                .setSubject(member.getEmail())
+                .setExpiration(new Date(System.currentTimeMillis() + 60_000))
+                .signWith(io.jsonwebtoken.security.Keys.hmacShaKeyFor(Base64.getDecoder().decode(SECRET)))
+                .compact();
+        assertThat(jwtTokenProvider.isAccessToken(untyped)).isFalse();
+        assertThat(jwtTokenProvider.validateToken(untyped, member)).isFalse();
     }
 }

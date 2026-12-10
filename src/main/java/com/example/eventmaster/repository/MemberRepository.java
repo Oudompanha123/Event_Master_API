@@ -103,6 +103,11 @@ public interface MemberRepository extends JpaRepository<MemberEntity, Integer> {
         return findMemberEntityByEmail(email).map(this::toMemberWithOrganization).orElse(null);
     }
 
+    /** The security principal by id, in any organization (used when refreshing a token). */
+    default Member findMemberById(Integer memberId) {
+        return findById(memberId).map(this::toMemberWithOrganization).orElse(null);
+    }
+
     default Member getMemberByMemberId(Integer memberId, Integer orgId) {
         return findMemberEntityByMemberIdAndOrgId(memberId, orgId).map(this::toMemberWithOrganization).orElse(null);
     }
