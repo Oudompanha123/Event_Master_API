@@ -33,12 +33,13 @@ public interface ProfileRepository extends Repository<MemberEntity, Integer> {
             + " FROM member WHERE member_id = :memberId AND org_id = :orgId")
     ProfileView findProfileView(@Param("memberId") Integer memberId, @Param("orgId") Integer orgId);
 
-    // no org filter on the update itself: the service checks the member belongs to the org first
+    // no org filter on the update itself: the service checks the member belongs to the org first.
+    // An empty or missing picture keeps the current one (uploading a picture is optional).
     @Transactional
     @Query(nativeQuery = true, value = """
         UPDATE member
         SET member_name = :memberName, gender = :gender, phone = :phone, address = :address,
-            picture = :picture, date_of_birth = CAST(:dateOfBirth AS date)
+            picture = COALESCE(NULLIF(CAST(:picture AS text), ''), picture), date_of_birth = CAST(:dateOfBirth AS date)
         WHERE member_id = :profileId
         RETURNING
         """ + PROFILE_COLUMNS)
