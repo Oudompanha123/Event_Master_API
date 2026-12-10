@@ -26,6 +26,17 @@ public class GlobalException {
         return problemDetail;
     }
 
+    @ExceptionHandler(AccountLockedException.class)
+    public ProblemDetail handleAccountLockedException(AccountLockedException ex){
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
+                HttpStatus.LOCKED,
+                ex.getMessage()
+        );
+        problemDetail.setTitle("Account Locked");
+        problemDetail.setProperty("dateTime", LocalDateTime.now());
+        return problemDetail;
+    }
+
     @ExceptionHandler(UnauthorizedException.class)
     public ProblemDetail handleUnauthorizedException(UnauthorizedException ex){
         ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(

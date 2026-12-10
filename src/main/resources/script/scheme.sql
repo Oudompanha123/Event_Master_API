@@ -152,3 +152,17 @@ create table otp
             references member (member_id)
             ON DELETE CASCADE
 );
+-- Refresh tokens (only the SHA-256 hash is stored). The app also creates this table on startup if
+-- it is missing (RefreshTokenStore.ensureTable), so an existing database needs no manual step.
+create table refresh_token
+(
+    refresh_token_id bigserial primary key,
+    member_id        integer     not null
+        constraint member_id_refresh_token_fk references member (member_id) on delete cascade,
+    token_hash       varchar(64) not null unique,
+    created_at       timestamptz not null,
+    expires_at       timestamptz not null,
+    revoked_at       timestamptz,
+    revoke_reason    varchar(16)
+);
+create index refresh_token_member_idx on refresh_token (member_id);
